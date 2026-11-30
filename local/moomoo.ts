@@ -783,7 +783,11 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
       if (query.yahoo === '1') return base;
       if (!code || !KL[query.interval ?? '5m']) return base;
       try {
-        const live = await client.candles(code, query.interval ?? '5m', query.prepost === 'true', { scan: query.scan === '1' });
+        // OpenD can stall (a full quote quota, a dropped connection): never keep the chart waiting for it, Yahoo answers meanwhile
+        const live = await Promise.race([
+          client.candles(code, query.interval ?? '5m', query.prepost === 'true', { scan: query.scan === '1' }),
+          new Promise<null>((_r, rej) => setTimeout(() => rej(new Error(`OpenD did not answer the ${query.interval ?? '5m'} candles in time`)), 6000)),
+        ]);
         if (live && live.bars.length) {
           const yahooBars: Bar[] = base.status === 200 ? (base.body as any).bars : [];
           const merged = trimDays(mergeBars(yahooBars, live.bars, live.ms), query.range ?? '1d');

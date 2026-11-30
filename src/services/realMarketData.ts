@@ -124,7 +124,7 @@ export class RealMarketDataService {
 
   // Market data comes from the /api serverless functions (api/_lib/market.ts), served by
   // Vercel in production and by Vite in dev. Browsers cannot call Yahoo directly.
-  private async apiGet<T>(path: string, params: Record<string, string>, timeout = 15000): Promise<T> {
+  private async apiGet<T>(path: string, params: Record<string, string>, timeout = 15000, retried = false): Promise<T> {
     try {
       const response = await axios.get<T>(`/api/${path}`, { params, timeout });
       if (!response.data || typeof response.data !== 'object') {
@@ -132,6 +132,11 @@ export class RealMarketDataService {
       }
       return response.data;
     } catch (error) {
+      // no answer at all (a stalled connection or a timeout): one more try before giving up
+      if (axios.isAxiosError(error) && !error.response && !retried) {
+        await new Promise((r) => setTimeout(r, 400));
+        return this.apiGet<T>(path, params, timeout, true);
+      }
       if (axios.isAxiosError(error)) {
         const detail = error.response?.data?.error;
         throw new Error(detail || 'Market data server unreachable (try again shortly)');
