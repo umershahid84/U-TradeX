@@ -32,6 +32,8 @@ const MAX_SUBSCRIPTIONS = 60;
 const SCAN_SLOTS = 25;
 // OpenD only lets a subscription be cancelled a minute after it was made
 const MIN_SUB_AGE_MS = 65_000;
+// a subscription not asked about for this long may be cancelled to make room
+const STALE_SUB_MS = 3 * 60_000;
 const RETRY_AFTER_FAILURE_MS = 15000;
 
 type Query = Record<string, string | undefined>;
@@ -200,6 +202,11 @@ export class MoomooQuoteClient {
   private starting: Promise<void> | null = null;
   private subscribed = new Set<string>();
   private subscribedOn: QuoteTransport | null = null;
+  private subMeta = new Map<string, { code: string; subType: number; extended: boolean; madeAt: number; usedAt: number }>();
+  private markSubscribed(key: string, code: string, subType: number, extended: boolean) {
+    this.subscribed.add(key);
+    this.subMeta.set(key, { code, subType, extended, madeAt: Date.now(), usedAt: Date.now() });
+  }
   private downUntil = 0;
   /** Why the connection failed (cleared on success) */
   lastError = '';
@@ -291,11 +298,32 @@ export class MoomooQuoteClient {
   private async subscribe(t: QuoteTransport, codes: string[], subType: number, extended = false): Promise<string[]> {
     if (this.subscribedOn !== t) {
       this.subscribed.clear(); // subscriptions belong to a connection
+      this.subMeta.clear();
       this.subscribedOn = t;
     }
     const key = (c: string) => `${c}|${subType}|${extended ? 1 : 0}`;
+    const now = Date.now();
+    // what is in use stays fresh; a subscription nobody has asked about for a while is the first to go when the slots run out
+    codes.forEach((c) => { const m = this.subMeta.get(key(c)); if (m) m.usedAt = now; });
     const need = codes.filter((c) => !this.subscribed.has(key(c)));
-    const take = need.slice(0, Math.max(0, MAX_SUBSCRIPTIONS - this.subscribed.size));
+    let free = MAX_SUBSCRIPTIONS - this.subscribed.size;
+    if (need.length > free) {
+      // OpenD only frees a slot a minute after it was taken, and a live stream must not lose its feed: only unused ones go
+      const mine = new Set(codes.map(key));
+      const stale = [...this.subMeta.entries()]
+        .filter(([k, m]) => !mine.has(k) && now - m.madeAt > MIN_SUB_AGE_MS && now - m.usedAt > STALE_SUB_MS)
+        .sort((x, y) => x[1].usedAt - y[1].usedAt);
+      for (const [, m] of stale) {
+        if (free >= need.length) break;
+        try {
+          await this.unsubscribe(t, m.code, m.subType, m.extended);
+          free++;
+        } catch {
+          /* it stays; the next call tries again */
+        }
+      }
+    }
+    const take = need.slice(0, Math.max(0, free));
     const sub = (list: string[]) =>
       t.Sub({
         c2s: { securityList: this.securities(list), subTypeList: [subType], isSubOrUnSub: true, isRegOrUnRegPush: subType === SUB_BASIC || subType === SUB_ORDERBOOK, ...(extended ? { extendedTime: true } : {}) },
@@ -303,13 +331,13 @@ export class MoomooQuoteClient {
     if (take.length) {
       try {
         await sub(take);
-        take.forEach((c) => this.subscribed.add(key(c)));
+        take.forEach((c) => this.markSubscribed(key(c), c, subType, extended));
       } catch {
         // one bad code fails the batch: find the good ones
         for (const c of take) {
           try {
             await sub([c]);
-            this.subscribed.add(key(c));
+            this.markSubscribed(key(c), c, subType, extended);
           } catch (single) {
             this.note = `${c}: ${errText(single)}`;
           }
@@ -339,6 +367,8 @@ export class MoomooQuoteClient {
       await t.Sub({ c2s: { securityList: this.securities([code]), subTypeList: [subType], isSubOrUnSub: false, isRegOrUnRegPush: false, ...(extended ? { extendedTime: true } : {}) } });
     } finally {
       this.subscribed.delete(`${code}|${subType}|${extended ? 1 : 0}`);
+      this.subMeta.delete(`${code}|${subType}|${extended ? 1 : 0}`);
+      this.scanSubs = this.scanSubs.filter((x) => !(x.code === code && x.subType === subType && x.extended === extended));
     }
   }
 
