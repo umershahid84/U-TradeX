@@ -167,6 +167,8 @@ export class RealMarketDataService {
     }
 
     this.priceCache.set(symbol, data.bars[data.bars.length - 1].close);
+    // where the candles came from: 'moomoo', 'moomoo+yahoo' (Moomoo live, Yahoo for older history) or 'yahoo'
+    if (!yahooOnly) this.lastChartSource = typeof (data as any).source === 'string' ? (data as any).source : 'yahoo';
     return data.bars;
   }
 
@@ -232,6 +234,7 @@ export class RealMarketDataService {
 
   /** Where the last options chain came from */
   lastOptionsSource: 'moomoo' | 'yahoo' | '' = '';
+  lastChartSource: string = '';
 
   // Fetch real options chain data
   async fetchOptionsChain(symbol: string, expirationDate?: string): Promise<OptionChain[]> {

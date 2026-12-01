@@ -212,6 +212,8 @@ function App() {
   // On by default so pre-market and after-hours trading shows on the chart
   const [includeAfterHours, setIncludeAfterHours] = useState(true);
   const [quoteDetails, setQuoteDetails] = useState<QuoteDetails | null>(null);
+  // where the chart's candles came from (Moomoo, Moomoo + Yahoo history, or Yahoo)
+  const [chartSource, setChartSource] = useState('');
   const [session, setSession] = useState<Session>(() => sessionAt(Date.now()));
   // Index futures trade almost around the clock, so they show how the market is moving while stocks have no overnight price
   const [futures, setFutures] = useState<FuturesMove[]>([]);
@@ -376,6 +378,7 @@ function App() {
           }
         }
         setChartData(data);
+        setChartSource(marketData.lastChartSource);
         
         if (data.length > 0) {
           setCurrentPrice(data[data.length - 1].close);
@@ -904,6 +907,14 @@ function App() {
                      `Disconnected${dataError ? ` - ${dataError}` : ''}`}
                   </span>
                 </div>
+                {chartSource && (
+                  <div
+                    className={`data-source ${chartSource.includes('moomoo') ? 'moomoo' : 'yahoo'}`}
+                    title={chartSource === 'moomoo' ? 'Candles come from your Moomoo OpenD' : chartSource === 'moomoo+yahoo' ? 'Newest candles from Moomoo, older history from Yahoo' : 'Candles come from Yahoo Finance (delayed)'}
+                  >
+                    Candles: {chartSource === 'moomoo' ? 'Moomoo' : chartSource === 'moomoo+yahoo' ? 'Moomoo + Yahoo history' : 'Yahoo (delayed)'}
+                  </div>
+                )}
               </div>
             </div>
 
