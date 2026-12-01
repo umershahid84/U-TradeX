@@ -21,6 +21,7 @@ export const CMD = {
   SUB: 3001,
   GET_BASIC_QOT: 3004,
   GET_KL: 3006,
+  REQUEST_HISTORY_KL: 3103,
   GET_SNAPSHOT: 3203,
   GET_OPTION_CHAIN: 3209,
   GET_OPTION_EXPIRATION: 3224,
@@ -45,6 +46,8 @@ export interface QuoteTransport {
   Sub(req: unknown): Promise<any>;
   GetBasicQot(req: unknown): Promise<any>;
   GetKL(req: unknown): Promise<any>;
+  /** Older candles by date range (uses the account's history-candle quota) */
+  RequestHistoryKL(req: unknown): Promise<any>;
   GetSecuritySnapshot(req: unknown): Promise<any>;
   GetOptionChain(req: unknown): Promise<any>;
   GetOptionExpirationDate(req: unknown): Promise<any>;
@@ -186,6 +189,7 @@ export class TcpTransport implements QuoteTransport {
       [CMD.SUB]: 'Qot_Sub',
       [CMD.GET_BASIC_QOT]: 'Qot_GetBasicQot',
       [CMD.GET_KL]: 'Qot_GetKL',
+      [CMD.REQUEST_HISTORY_KL]: 'Qot_RequestHistoryKL',
       [CMD.GET_SNAPSHOT]: 'Qot_GetSecuritySnapshot',
       [CMD.GET_OPTION_CHAIN]: 'Qot_GetOptionChain',
       [CMD.GET_OPTION_EXPIRATION]: 'Qot_GetOptionExpirationDate',
@@ -236,6 +240,9 @@ export class TcpTransport implements QuoteTransport {
   }
   GetKL(req: unknown) {
     return this.rpc(CMD.GET_KL, 'Qot_GetKL', req);
+  }
+  RequestHistoryKL(req: unknown) {
+    return this.rpc(CMD.REQUEST_HISTORY_KL, 'Qot_RequestHistoryKL', req);
   }
   GetSecuritySnapshot(req: unknown) {
     return this.rpc(CMD.GET_SNAPSHOT, 'Qot_GetSecuritySnapshot', req);
@@ -319,6 +326,9 @@ export class WsTransport implements QuoteTransport {
   }
   GetKL(req: unknown) {
     return this.ws.GetKL(req);
+  }
+  RequestHistoryKL(req: unknown) {
+    return this.ws.RequestHistoryKL(req);
   }
   GetSecuritySnapshot(req: unknown) {
     return this.ws.GetSecuritySnapshot(req);

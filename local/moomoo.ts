@@ -119,6 +119,11 @@ const KL: Record<string, { klType: number; subType: number; ms: number }> = {
   '30m': { klType: 8, subType: 9, ms: 1_800_000 },
   '60m': { klType: 9, subType: 10, ms: 3_600_000 },
   '1h': { klType: 9, subType: 10, ms: 3_600_000 },
+  // daily and longer candles (Moomoo: KLType Day/Week/Month/Quarter, SubType KL_Day/Week/Month/Quarter)
+  '1d': { klType: 2, subType: 6, ms: 86_400_000 },
+  '1wk': { klType: 3, subType: 12, ms: 7 * 86_400_000 },
+  '1mo': { klType: 4, subType: 13, ms: 30 * 86_400_000 },
+  '3mo': { klType: 11, subType: 15, ms: 91 * 86_400_000 },
 };
 
 const nyFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -194,6 +199,49 @@ const trimDays = (bars: Bar[], range: string): Bar[] => {
   const days = [...new Set(bars.map((b) => nyDate(b.time)))];
   const keep = new Set(days.slice(-(range === '1d' ? 1 : 5)));
   return bars.filter((b) => keep.has(nyDate(b.time)));
+};
+
+/**
+ * Moomoo may label an intraday candle by its start or its end. Without Yahoo to compare against, read it from the data:
+ * the first candle of a day starts at 4:00 (extended hours) or 9:30 ET, so it is labelled 4:00 / 9:30 plus one candle if the
+ * labels are end times. Returns the shift (ms) that makes the labels candle starts.
+ */
+export const labelShift = (bars: Bar[], ivMs: number): number => {
+  if (ivMs >= 86_400_000 || !bars.length) return 0;
+  const firstOfDay = new Map<string, number>();
+  for (const b of bars) if (!firstOfDay.has(nyDate(b.time))) firstOfDay.set(nyDate(b.time), b.time);
+  const iv = ivMs / 60_000;
+  let start = 0, end = 0;
+  for (const t of firstOfDay.values()) {
+    const p = nyParts(t);
+    const m = (p.hour ?? 0) * 60 + (p.minute ?? 0);
+    if (m === 240 || m === 570) start++;
+    else if (m === 240 + iv || m === 570 + iv) end++;
+  }
+  return end > start ? -ivMs : 0;
+};
+
+/** Where a chart range begins (ms), or 0 for all history */
+export const rangeStartMs = (range: string, now = Date.now()): number => {
+  const day = 86_400_000;
+  const days: Record<string, number> = { '1d': 4, '5d': 9, '1mo': 31, '3mo': 93, '6mo': 184, '1y': 367, '2y': 732, '5y': 1828, '10y': 3654 };
+  if (range === 'ytd') return Date.UTC(new Date(now).getUTCFullYear(), 0, 1);
+  return days[range] ? now - days[range] * day : 0;
+};
+
+const aggregateMs = (bars: Bar[], ms: number): Bar[] => {
+  const out: Bar[] = [];
+  for (const b of bars) {
+    const t = Math.floor(b.time / ms) * ms;
+    const last = out[out.length - 1];
+    if (last && last.time === t) {
+      last.high = Math.max(last.high, b.high);
+      last.low = Math.min(last.low, b.low);
+      last.close = b.close;
+      last.volume += b.volume;
+    } else out.push({ ...b, time: t });
+  }
+  return out;
 };
 
 /** Connection to OpenD that can only ask for market data */
@@ -420,6 +468,28 @@ export class MoomooQuoteClient {
       }
     }
     throw lastErr;
+  }
+
+  /** Older candles by date ("YYYY-MM-DD"), a page at a time (uses the account's history-candle quota) */
+  async history(code: string, interval: string, from: string, to: string, extended: boolean): Promise<Bar[]> {
+    const spec = KL[interval];
+    if (!spec) return [];
+    const t = await this.ensure();
+    const out: Bar[] = [];
+    let key: unknown = null;
+    for (let page = 0; page < 12; page++) {
+      const res = await t.RequestHistoryKL({
+        c2s: {
+          rehabType: 1, klType: spec.klType, security: this.securities([code])[0], beginTime: from, endTime: to, maxAckKLNum: 1000,
+          ...(extended && spec.ms < 86_400_000 ? { extendedTime: true } : {}),
+          ...(key ? { nextReqKey: key } : {}),
+        },
+      });
+      out.push(...klToBars(res?.s2c?.klList));
+      key = res?.s2c?.nextKLKey;
+      if (!key || !(key as { length?: number }).length) break;
+    }
+    return out;
   }
 
   // ---- options ----
@@ -825,13 +895,58 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
 
     if (p === 'chart') {
       const code = toMoomooCode(query.symbol ?? '');
+      const interval = query.interval ?? '5m';
+      const range = query.range ?? '1d';
+      if (only) {
+        // Moomoo-only: every candle comes from OpenD, nothing from Yahoo
+        const base = interval === '2m' ? '1m' : interval;
+        const spec = KL[base];
+        if (!code) return unavailable(`${query.symbol} is not available from Moomoo here`);
+        if (!spec) return unavailable(`${interval} candles are not available from Moomoo`);
+        const extended = query.prepost === 'true' && spec.ms < 86_400_000;
+        const scan = query.scan === '1' || query.yahoo === '1'; // the scanner's bulk requests use its own limited slots
+        let live: { bars: Bar[]; ms: number } | null = null;
+        try {
+          live = await Promise.race([
+            client.candles(code, base, extended, { scan }),
+            new Promise<null>((_r, rej) => setTimeout(() => rej(new Error(`OpenD did not answer the ${base} candles for ${code} within 10 s`)), 10000)),
+          ]);
+        } catch (e) {
+          client.lastError = errText(e);
+          console.warn(`[moomoo] chart ${query.symbol} ${base}: ${client.lastError}`);
+          return unavailable(client.lastError);
+        }
+        if (!live || !live.bars.length) return unavailable(`no ${base} candles for ${query.symbol} right now (OpenD's candle slots are busy or it has no data)`);
+        const shift = labelShift(live.bars, spec.ms);
+        let bars = live.bars.map((b) => ({ ...b, time: b.time + shift }));
+        // OpenD's latest 1000 candles may not reach back far enough for the range: ask for the older part by date
+        const start = rangeStartMs(range);
+        let note = '';
+        if (start && !scan && bars[0].time > start + spec.ms * 3) {
+          try {
+            const day = (ms: number) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+            const older = await Promise.race([
+              client.history(code, base, day(start), day(bars[0].time), extended),
+              new Promise<Bar[]>((_r, rej) => setTimeout(() => rej(new Error('history request timed out')), 12000)),
+            ]);
+            const seen = new Set(bars.map((b) => b.time));
+            const sh = labelShift(older, spec.ms);
+            bars = [...older.map((b) => ({ ...b, time: b.time + sh })).filter((b) => !seen.has(b.time) && b.time < bars[0].time), ...bars];
+          } catch (e) {
+            note = `older candles unavailable: ${errText(e)}`;
+            console.warn(`[moomoo] history ${query.symbol} ${base}: ${errText(e)}`);
+          }
+        }
+        if (start && range !== '1d' && range !== '5d') bars = bars.filter((b) => b.time >= start);
+        bars = trimDays(bars, range);
+        if (interval === '2m') bars = aggregateMs(bars, 120_000);
+        if (!bars.length) return unavailable(`no ${interval} candles for ${query.symbol}`);
+        return { status: 200, body: { symbol: query.symbol, bars, source: 'moomoo', ...(note ? { note } : {}) }, cacheSeconds: 1 };
+      }
       // a full scan asks for Yahoo only: hundreds of symbols must not use up Moomoo's limited subscriptions
       if (query.yahoo === '1') return route(path, query);
-      // intervals Moomoo's live candles do not cover (daily and up) are history: Yahoo, as before
-      if (!code || !KL[query.interval ?? '5m']) return route(path, query);
-      // Moomoo-only: live candles never fall back to Yahoo (the Air Gap scanner's refresh may, and labels its source)
-      const strict = only && query.scan !== '1';
-      const interval = query.interval ?? '5m';
+      // intervals Moomoo's live candles do not cover are history: Yahoo, as before
+      if (!code || !KL[interval]) return route(path, query);
       let live: { bars: Bar[]; ms: number } | null = null;
       try {
         // OpenD can stall (a full quote quota, a dropped connection): never keep the chart waiting for it
@@ -841,24 +956,16 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
         ]);
       } catch (e) {
         client.lastError = errText(e);
-        console.warn(`[moomoo] chart ${query.symbol} ${interval}: ${client.lastError}${strict ? '' : ' (showing Yahoo candles)'}`);
+        console.warn(`[moomoo] chart ${query.symbol} ${interval}: ${client.lastError} (showing Yahoo candles)`);
       }
-      if (strict && !(live && live.bars.length)) return unavailable(client.lastError || `no ${interval} candles for ${query.symbol}`);
       if (!live || !live.bars.length) return route(path, query);
-      // Yahoo only fills in older history that Moomoo's last 1000 candles do not reach (a 5-day or longer range)
-      const range = query.range ?? '1d';
-      const have = new Set(live.bars.map((b) => nyDate(b.time))).size;
-      const want = range === '1d' ? 1 : range === '5d' ? 5 : 99;
-      let yahooBars: Bar[] = [];
-      if (have < want) {
-        const base = await route(path, query);
-        if (base.status === 200) yahooBars = (base.body as any).bars;
-      }
+      const base = await route(path, query);
+      const yahooBars: Bar[] = base.status === 200 ? (base.body as any).bars : [];
       const merged = trimDays(mergeBars(yahooBars, live.bars, live.ms), range);
-      if (merged.length) return { status: 200, body: { symbol: query.symbol, bars: merged, source: yahooBars.length ? 'moomoo+yahoo' : 'moomoo' }, cacheSeconds: 1 };
-      return strict ? unavailable(`no ${interval} candles for ${query.symbol}`) : route(path, query);
+      return merged.length ? { status: 200, body: { symbol: query.symbol, bars: merged, source: 'moomoo+yahoo' }, cacheSeconds: 1 } : base;
     }
 
+    if (only) return unavailable(`${p || 'this'} data is not offered by Moomoo here (Moomoo-only mode keeps Yahoo off)`);
     const result = await route(path, query);
     if (result.status === 200 && (p === 'quote' || p === 'quotes')) tag(result.body, 'yahoo');
     return result;

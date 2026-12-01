@@ -124,7 +124,7 @@ export const Backtest: React.FC = () => {
           {failed > 0 && <p className="bt-note">{failed} symbols could not be loaded.</p>}
         </>
       )}
-      <p className="bt-note">Replays the signals on about 3 months (~59 trading days) of Yahoo 5-minute candles, regular hours, entries 9:45–15:15 ET, exits at stop, target or the day's close (stop first when one candle touches both). Costs are a flat percent per trade. The settings are not tuned on this data, but it is a short, single-regime sample: a good result here is not evidence of an edge, and a past result guarantees nothing. If the control side does about as well as the signal, the signal adds nothing.</p>
+      <p className="bt-note">Replays the signals on about 3 months (~59 trading days) of Yahoo 5-minute candles, regular hours, entries 9:45–15:15 ET, exits at stop, target or the day's close (stop first when one candle touches both). Costs are a flat percent per trade. The settings are not tuned on this data, but it is a short, single-regime sample (with Moomoo-only data it is shorter still: about the last 1000 candles, roughly 12 trading days of 5-minute candles): a good result here is not evidence of an edge, and a past result guarantees nothing. If the control side does about as well as the signal, the signal adds nothing.</p>
     </div>
   );
 };
