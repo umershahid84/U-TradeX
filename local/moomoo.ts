@@ -825,27 +825,38 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
 
     if (p === 'chart') {
       const code = toMoomooCode(query.symbol ?? '');
-      const base = await route(path, query);
       // a full scan asks for Yahoo only: hundreds of symbols must not use up Moomoo's limited subscriptions
-      if (query.yahoo === '1') return base;
-      if (!code || !KL[query.interval ?? '5m']) return base;
+      if (query.yahoo === '1') return route(path, query);
+      // intervals Moomoo's live candles do not cover (daily and up) are history: Yahoo, as before
+      if (!code || !KL[query.interval ?? '5m']) return route(path, query);
+      // Moomoo-only: live candles never fall back to Yahoo (the Air Gap scanner's refresh may, and labels its source)
+      const strict = only && query.scan !== '1';
+      const interval = query.interval ?? '5m';
+      let live: { bars: Bar[]; ms: number } | null = null;
       try {
-        // OpenD can stall (a full quote quota, a dropped connection): never keep the chart waiting for it, Yahoo answers meanwhile
-        const live = await Promise.race([
-          client.candles(code, query.interval ?? '5m', query.prepost === 'true', { scan: query.scan === '1' }),
-          new Promise<null>((_r, rej) => setTimeout(() => rej(new Error(`OpenD did not answer the ${query.interval ?? '5m'} candles for ${code} within 10 s`)), 10000)),
+        // OpenD can stall (a full quote quota, a dropped connection): never keep the chart waiting for it
+        live = await Promise.race([
+          client.candles(code, interval, query.prepost === 'true', { scan: query.scan === '1' }),
+          new Promise<null>((_r, rej) => setTimeout(() => rej(new Error(`OpenD did not answer the ${interval} candles for ${code} within 10 s`)), 10000)),
         ]);
-        if (live && live.bars.length) {
-          const yahooBars: Bar[] = base.status === 200 ? (base.body as any).bars : [];
-          const merged = trimDays(mergeBars(yahooBars, live.bars, live.ms), query.range ?? '1d');
-          if (merged.length) return { status: 200, body: { symbol: query.symbol, bars: merged, source: 'moomoo+yahoo' }, cacheSeconds: 1 };
-        }
       } catch (e) {
         client.lastError = errText(e);
-        // visible in the terminal that runs the app, so a slow or stuck OpenD is not mistaken for "Moomoo disconnected"
-        console.warn(`[moomoo] chart ${query.symbol} ${query.interval}: ${client.lastError} (showing Yahoo candles)`);
+        console.warn(`[moomoo] chart ${query.symbol} ${interval}: ${client.lastError}${strict ? '' : ' (showing Yahoo candles)'}`);
       }
-      return base;
+      if (strict && !(live && live.bars.length)) return unavailable(client.lastError || `no ${interval} candles for ${query.symbol}`);
+      if (!live || !live.bars.length) return route(path, query);
+      // Yahoo only fills in older history that Moomoo's last 1000 candles do not reach (a 5-day or longer range)
+      const range = query.range ?? '1d';
+      const have = new Set(live.bars.map((b) => nyDate(b.time))).size;
+      const want = range === '1d' ? 1 : range === '5d' ? 5 : 99;
+      let yahooBars: Bar[] = [];
+      if (have < want) {
+        const base = await route(path, query);
+        if (base.status === 200) yahooBars = (base.body as any).bars;
+      }
+      const merged = trimDays(mergeBars(yahooBars, live.bars, live.ms), range);
+      if (merged.length) return { status: 200, body: { symbol: query.symbol, bars: merged, source: yahooBars.length ? 'moomoo+yahoo' : 'moomoo' }, cacheSeconds: 1 };
+      return strict ? unavailable(`no ${interval} candles for ${query.symbol}`) : route(path, query);
     }
 
     const result = await route(path, query);
