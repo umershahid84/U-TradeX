@@ -202,6 +202,8 @@ export class MoomooQuoteClient {
   private starting: Promise<void> | null = null;
   private subscribed = new Set<string>();
   private subscribedOn: QuoteTransport | null = null;
+  /** Which extended-hours variant of a candle subscription OpenD accepted for GetKL (by sub type) */
+  private klExtended = new Map<number, boolean>();
   private subMeta = new Map<string, { code: string; subType: number; extended: boolean; madeAt: number; usedAt: number }>();
   private markSubscribed(key: string, code: string, subType: number, extended: boolean) {
     this.subscribed.add(key);
@@ -396,13 +398,28 @@ export class MoomooQuoteClient {
         }
       }
     }
-    const ok = await this.subscribe(t, [code], spec.subType, extended);
-    if (!ok.length) return null;
-    if (opts.scan && !this.scanSubs.some((s) => s.code === code && s.subType === spec.subType && s.extended === extended)) {
-      this.scanSubs.push({ code, subType: spec.subType, extended, at: Date.now() });
+    // OpenD sometimes answers "subscribe to KL_xMin first" although the subscription went through (seen with extended hours on):
+    // wait a moment and ask again, then try the other extended-hours variant of the subscription, and remember what worked
+    const variants = [this.klExtended.get(spec.subType) ?? extended, !(this.klExtended.get(spec.subType) ?? extended)];
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const ext = attempt < 2 ? variants[0] : variants[1];
+      const ok = await this.subscribe(t, [code], spec.subType, ext);
+      if (!ok.length) return null;
+      if (opts.scan && !this.scanSubs.some((s) => s.code === code && s.subType === spec.subType && s.extended === ext)) {
+        this.scanSubs.push({ code, subType: spec.subType, extended: ext, at: Date.now() });
+      }
+      if (attempt > 0) await new Promise((r) => setTimeout(r, 300));
+      try {
+        const res = await t.GetKL({ c2s: { rehabType: 1, klType: spec.klType, security: this.securities([code])[0], reqNum: 1000 } });
+        if (ext !== extended) this.klExtended.set(spec.subType, ext);
+        return { bars: klToBars(res?.s2c?.klList), ms: spec.ms };
+      } catch (e) {
+        lastErr = e;
+        if (!/subscri/i.test(errText(e))) throw e;
+      }
     }
-    const res = await t.GetKL({ c2s: { rehabType: 1, klType: spec.klType, security: this.securities([code])[0], reqNum: 1000 } });
-    return { bars: klToBars(res?.s2c?.klList), ms: spec.ms };
+    throw lastErr;
   }
 
   // ---- options ----
