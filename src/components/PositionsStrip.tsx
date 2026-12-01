@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
+import { BuyMenu, SellMenu } from './RowMenus';
 import { PnLCardDialog } from './PnLCardDialog';
 import { TradeStats } from './TradeStats';
 import { PnLCardData } from '../utils/pnlCard';
 import { closedTradeCard, dayCard, optionCard, orderCard, positionCard } from '../utils/pnlCardData';
-import { PaperTradingAccount, Order } from '../types';
+import { PaperTradingAccount, Order, OptionContract } from '../types';
 import { RANGES, RangeId, fmtDateTime, inRange } from '../utils/dateRange';
 import './PositionsStrip.css';
 
@@ -15,6 +16,10 @@ interface PositionsStripProps {
   onClosePosition: (symbol: string, quantity: number, price: number) => void;
   onCancelOrder: (id: string) => void;
   onSellOption: (index: number, quantity: number) => void;
+  /** Buy more shares of a position at the current price */
+  onBuyMore: (symbol: string, quantity: number, price: number) => void;
+  /** Buy more contracts of a held option at its current price */
+  onBuyOption: (option: OptionContract) => void;
   onClearHistory: () => void;
 }
 
@@ -26,7 +31,7 @@ const pct = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
 
 /** Collapsible table of open positions, option contracts and orders along the bottom of the chart */
 export const PositionsStrip: React.FC<PositionsStripProps> = ({
-  account, open, onToggle, onSelectSymbol, onClosePosition, onCancelOrder, onSellOption, onClearHistory,
+  account, open, onToggle, onSelectSymbol, onClosePosition, onCancelOrder, onSellOption, onBuyMore, onBuyOption, onClearHistory,
 }) => {
   const [tab, setTab] = useState<Tab>('positions');
   const [card, setCard] = useState<PnLCardData | null>(null);
@@ -121,9 +126,13 @@ export const PositionsStrip: React.FC<PositionsStripProps> = ({
                       <td className={p.pnl >= 0 ? 'up' : 'down'}>{pct(p.pnlPercent)}</td>
                       <td>
                         <button type="button" className="ps-action" title="P&L card to download or share" onClick={() => setCard(positionCard(p))}>📤</button>{' '}
-                        <button type="button" className="ps-action" onClick={() => onClosePosition(p.symbol, p.quantity, p.currentPrice)}>
-                          Close
+                        {Math.abs(p.quantity) > 1 && (
+                          <><SellMenu quantity={Math.abs(p.quantity)} onSell={(q) => onClosePosition(p.symbol, p.quantity < 0 ? -q : q, p.currentPrice)} />{' '}</>
+                        )}
+                        <button type="button" className="ps-action" title="Sell the whole position at the current price" onClick={() => onClosePosition(p.symbol, p.quantity, p.currentPrice)}>
+                          Sell all
                         </button>
+                        {p.quantity > 0 && <>{' '}<BuyMenu quantity={p.quantity} price={p.currentPrice} unit={1} onBuy={(q) => onBuyMore(p.symbol, q, p.currentPrice)} /></>}
                       </td>
                     </tr>
                   ))}
@@ -158,12 +167,16 @@ export const PositionsStrip: React.FC<PositionsStripProps> = ({
                       </td>
                       <td className="ps-sell-cell">
                         <button type="button" className="ps-action" title="P&L card to download or share" onClick={() => setCard(optionCard(o))}>📤</button>{' '}
-                        {o.quantity > 1 && (
-                          <button type="button" className="ps-action" title="Sell one contract at its estimated value" onClick={() => onSellOption(i, 1)}>Sell 1</button>
-                        )}{' '}
+                        {o.quantity > 1 && <><SellMenu quantity={o.quantity} onSell={(q) => onSellOption(i, q)} />{' '}</>}
                         <button type="button" className="ps-action" title={`Sell ${o.quantity > 1 ? 'all ' + o.quantity + ' contracts' : 'the contract'} at the estimated value`} onClick={() => onSellOption(i, o.quantity)}>
                           Sell{o.quantity > 1 ? ' all' : ''}
-                        </button>
+                        </button>{' '}
+                        <BuyMenu
+                          quantity={o.quantity}
+                          price={o.currentPremium ?? o.premium}
+                          unit={100}
+                          onBuy={(q) => onBuyOption({ ...o, quantity: q, premium: o.currentPremium ?? o.premium, currentPremium: o.currentPremium ?? o.premium })}
+                        />
                       </td>
                     </tr>
                   ))}

@@ -955,6 +955,8 @@ function App() {
             onClosePosition={closePosition}
             onCancelOrder={cancelOrder}
             onSellOption={sellOption}
+            onBuyMore={(sym, quantity, price) => placeOrder({ symbol: sym, type: 'market', side: 'buy', quantity, price })}
+            onBuyOption={buyOption}
             onClearHistory={clearClosedTrades}
           />
   );

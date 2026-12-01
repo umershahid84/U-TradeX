@@ -53,3 +53,20 @@
 .ps-range button.active { background: #2962ff; border-color: #2962ff; color: #fff; }
 .ps-range span { margin-left: auto; font-size: 11px; color: #6a6e90; }
 .ps-table td.ps-when { white-space: nowrap; color: #c0c4e0; }
+
+/* Sell ▾ / Buy ▾ popovers */
+.ps-pop { position: fixed; z-index: 60; background: #141938; border: 1px solid #3a3e6f; border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 4px; min-width: 150px; box-shadow: 0 6px 20px rgba(0, 0, 0, .5); }
+.ps-pop button { background: #1a1e3f; border: 1px solid #3a3e6f; color: #e0e0e0; border-radius: 4px; padding: 5px 10px; font-size: 12px; cursor: pointer; text-align: left; }
+.ps-pop button:hover:not(:disabled) { border-color: #ef5350; color: #ef5350; }
+.ps-pop button:disabled { opacity: .4; cursor: default; }
+.ps-pop small { color: #8a8fb5; }
+.ps-buy-pop { min-width: 190px; padding: 10px; gap: 8px; }
+.ps-buy-pop button:hover:not(:disabled) { border-color: #26a69a; color: #26a69a; }
+.ps-pop-title { font-size: 12px; font-weight: 600; color: #c0c4e0; }
+.ps-pop-presets { display: flex; gap: 4px; } .ps-pop-presets button { flex: 1; text-align: center; padding: 4px 0; }
+.ps-pop-qty { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: #8a8fb5; }
+.ps-pop-qty input { width: 80px; background: #0d1030; color: #e0e0e0; border: 1px solid #2a2e4f; border-radius: 4px; padding: 3px 6px; }
+.ps-pop-cost { font-size: 11px; color: #8a8fb5; }
+.ps-buy-pop .ps-pop-go { background: #26a69a; border-color: #26a69a; color: #fff; text-align: center; font-weight: 700; }
+.ps-buy-pop .ps-pop-go:hover:not(:disabled) { color: #fff; filter: brightness(1.1); }
+.ps-action.ps-buy:hover { border-color: #26a69a; color: #26a69a; }
