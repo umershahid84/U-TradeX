@@ -872,3 +872,6 @@ Deploy by importing the repo into Vercel (Vite preset); no environment variables
 - The side menu groups (Chart, Drawing, Views) fold up and remember it. **Auto Fibonacci** moved into the Indicators panel.
 - Pine: `request.security` periods newer than the loaded candles (today's day, this week) are built from the chart's own candles, so Daily pivots no longer come out `NaN`; script history is fetched from Yahoo and retried if it fails.
 - The legend (indicator list) sits at the top of the chart now that the toolbar is hidden.
+
+### 0DTE pick log
+Options tab → **📒 Pick log**. While the app is open in market hours it writes down the top 3 0DTE calls and puts of SPY and QQQ at 9:45, 10:30, 11:30, 12:30, 1:30, 2:30 and 3:15 ET, then keeps updating what each contract is worth (bid/ask midpoint) until the close. The tab shows win rate, average and median result, the best exit in hindsight, per-day results and every pick, with filters for side, time and #1 pick only. It is stored in the browser (`pickLog`), records nothing while the app is closed, and is a record of what the ranking suggested, not a forecast.

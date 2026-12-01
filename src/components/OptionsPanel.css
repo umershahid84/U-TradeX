@@ -390,3 +390,13 @@
 
 .options-source { font-size: 11px; color: #8a8fb5; margin: 2px 0 6px; }
 .options-source.live { color: #26a69a; }
+
+.pick-log .pl-filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; font-size: 12px; }
+.pick-log .pl-filters select { background: #0d1030; color: #e0e0e0; border: 1px solid #2a2e4f; border-radius: 4px; padding: 3px 6px; }
+.pick-log .pl-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 6px; margin: 8px 0; }
+.pick-log .pl-stats div { background: #0d1030; border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; }
+.pick-log .pl-stats b { font-size: 14px; color: #e0e0e0; } .pick-log .pl-stats span { font-size: 10px; color: #8a8fb5; }
+.pick-log .up, .pick-log .up b { color: #26a69a; } .pick-log .down, .pick-log .down b { color: #ef5350; }
+.pick-log .pl-tbl { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 12px; }
+.pick-log .pl-tbl td, .pick-log .pl-tbl th { padding: 3px 4px; text-align: left; border-bottom: 1px solid #22264a; font-weight: 400; color: #c0c4e0; }
+.pick-log .pl-clear { margin-top: 8px; background: transparent; border: 1px solid #ef5350; color: #ef5350; border-radius: 4px; padding: 3px 10px; font-size: 11px; cursor: pointer; }

@@ -6,6 +6,8 @@ import { solveIv, yearsToExpiry } from '../utils/optionPricing';
 import { RealMarketDataService, OptionChainData } from '../services/realMarketData';
 import { OptionSide, RatedOption, daysToExpiry, rankOtmOptions, rankZeroDte } from '../utils/optionScoring';
 import { etClock } from '../utils/lateDay';
+import { PickLogView } from './PickLogView';
+import { PickEntry, loadPicks } from '../utils/pickLog';
 import './OptionsPanel.css';
 
 interface OptionsPanelProps {
@@ -49,7 +51,14 @@ export const OptionsPanel: React.FC<OptionsPanelProps> = ({
   onBuyOption,
 }) => {
   const [optionType, setOptionType] = useState<OptionSide>('call');
-  const [view, setView] = useState<'best' | 'zero' | 'chain'>('best');
+  const [view, setView] = useState<'best' | 'zero' | 'chain' | 'log'>('best');
+  const [picks, setPicks] = useState<PickEntry[]>(loadPicks);
+  useEffect(() => {
+    if (view !== 'log') return;
+    setPicks(loadPicks());
+    const id = setInterval(() => setPicks(loadPicks()), 15_000);
+    return () => clearInterval(id);
+  }, [view]);
   const [expiryDates, setExpiryDates] = useState<string[]>([]);
   const [chains, setChains] = useState<Record<string, ExpiryChain>>({});
   const [chainExpiry, setChainExpiry] = useState('');
@@ -373,6 +382,9 @@ export const OptionsPanel: React.FC<OptionsPanelProps> = ({
           <button type="button" className={view === 'chain' ? 'active' : ''} onClick={() => setView('chain')}>
             Full chain
           </button>
+          <button type="button" className={view === 'log' ? 'active' : ''} onClick={() => setView('log')}>
+            📒 Pick log
+          </button>
         </div>
 
         {view === 'chain' && (
@@ -388,7 +400,9 @@ export const OptionsPanel: React.FC<OptionsPanelProps> = ({
           </div>
         )}
 
-        {view === 'zero' ? (
+        {view === 'log' ? (
+          <PickLogView picks={picks} onCleared={() => setPicks([])} />
+        ) : view === 'zero' ? (
           <div className="best-list">
             <div className="best-note">
               Contracts that expire today ({zeroExpiry || todayEt.date}), best calls and puts rated on spread, delta and
