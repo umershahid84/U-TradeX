@@ -293,9 +293,9 @@
 }
 
 /* ---- Best OTM ranking ---- */
-.view-tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+.view-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .view-tabs button {
-  flex: 1; padding: 7px 10px; background: #0f1330; border: 1px solid #2a2e4f; border-radius: 4px;
+  flex: 1 1 auto; white-space: nowrap; padding: 7px 10px; background: #0f1330; border: 1px solid #2a2e4f; border-radius: 4px;
   color: #a0a0a0; cursor: pointer; font-size: 12px; font-weight: 600;
 }
 .view-tabs button.active { background: #2962ff; border-color: #2962ff; color: #fff; }
