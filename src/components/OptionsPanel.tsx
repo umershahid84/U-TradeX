@@ -6,9 +6,7 @@ import { solveIv, yearsToExpiry } from '../utils/optionPricing';
 import { RealMarketDataService, OptionChainData } from '../services/realMarketData';
 import { OptionSide, RatedOption, daysToExpiry, rankOtmOptions, rankZeroDte } from '../utils/optionScoring';
 import { etClock } from '../utils/lateDay';
-import { PickLogView } from './PickLogView';
 import { HORIZONS, HorizonId, horizonExpiries, rankHorizon } from '../utils/optionHorizons';
-import { PickEntry, loadPicks } from '../utils/pickLog';
 import './OptionsPanel.css';
 
 interface OptionsPanelProps {
@@ -52,15 +50,8 @@ export const OptionsPanel: React.FC<OptionsPanelProps> = ({
   onBuyOption,
 }) => {
   const [optionType, setOptionType] = useState<OptionSide>('call');
-  const [view, setView] = useState<'best' | 'zero' | 'horizon' | 'chain' | 'log'>('best');
+  const [view, setView] = useState<'best' | 'zero' | 'horizon' | 'chain'>('best');
   const [horizonId, setHorizonId] = useState<HorizonId>('swing');
-  const [picks, setPicks] = useState<PickEntry[]>(loadPicks);
-  useEffect(() => {
-    if (view !== 'log') return;
-    setPicks(loadPicks());
-    const id = setInterval(() => setPicks(loadPicks()), 15_000);
-    return () => clearInterval(id);
-  }, [view]);
   const [expiryDates, setExpiryDates] = useState<string[]>([]);
   const [chains, setChains] = useState<Record<string, ExpiryChain>>({});
   const [chainExpiry, setChainExpiry] = useState('');
@@ -409,9 +400,6 @@ export const OptionsPanel: React.FC<OptionsPanelProps> = ({
           <button type="button" className={view === 'chain' ? 'active' : ''} onClick={() => setView('chain')}>
             Full chain
           </button>
-          <button type="button" className={view === 'log' ? 'active' : ''} onClick={() => setView('log')}>
-            📒 Pick log
-          </button>
         </div>
 
         {view === 'chain' && (
@@ -427,9 +415,7 @@ export const OptionsPanel: React.FC<OptionsPanelProps> = ({
           </div>
         )}
 
-        {view === 'log' ? (
-          <PickLogView picks={picks} onCleared={() => setPicks([])} />
-        ) : view === 'horizon' ? (
+        {view === 'horizon' ? (
           <div className="best-list">
             <div className="horizon-chips">
               <button type="button" onClick={() => setView('zero')} title="Contracts expiring today">0DTE</button>

@@ -19,7 +19,6 @@ import { Scanner } from './components/Scanner';
 import { Politicians } from './components/Politicians';
 import { AirGaps } from './components/AirGaps';
 import { Backtest } from './components/Backtest';
-import { usePickLog } from './hooks/usePickLog';
 import { AirGapDashboard } from './components/AirGapDashboard';
 import { Workspace } from './components/Workspace';
 import { LayoutMenu } from './components/LayoutMenu';
@@ -218,7 +217,6 @@ function App() {
   // Index futures trade almost around the clock, so they show how the market is moving while stocks have no overnight price
   const [futures, setFutures] = useState<FuturesMove[]>([]);
   // writes down the day's best 0DTE calls and puts of SPY and QQQ while the app is open (Options tab → Pick log)
-  usePickLog(['SPY', 'QQQ'], true);
   const [connectionStatus, setConnectionStatus] = useState<'connected' | 'connecting' | 'disconnected'>('connecting');
   const [dataError, setDataError] = useState<string>('');
   // Set when the chosen range was too short for the candle size and was lengthened
