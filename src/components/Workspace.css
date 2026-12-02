@@ -31,3 +31,5 @@
 .ws-menu button:hover { background: #2a2e4f; }
 .ws-menu button.on { background: rgba(41, 98, 255, .2); }
 .ws-menu small { display: block; color: #8a8fb5; font-size: 10.5px; }
+
+.ws-grip.ws-grip-fixed { cursor: default; }

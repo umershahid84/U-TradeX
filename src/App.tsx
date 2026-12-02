@@ -1005,7 +1005,7 @@ function App() {
           <Workspace
             storageKey={`appGrid:${wsPreset}`}
             panels={[
-              { id: 'chart', title: 'Chart', min: { w: 4, h: 8 }, node: chartAreaNode },
+              { id: 'chart', title: 'Chart', min: { w: 4, h: 8 }, fixed: true, node: chartAreaNode },
               { id: 'positions', title: 'Positions · Orders · Stats', min: { w: 3, h: 2 }, collapsedH: stripOpen ? undefined : 2, node: stripNode },
               { id: 'sidebar', title: TAB_META.find((t) => t.id === tab)?.label ?? 'Panel', min: { w: 2, h: 6 }, node: sidebarNode },
               { id: 'trade', title: 'Quick trade', min: { w: 2, h: 3 }, node: <QuickTrade symbol={symbol} currentPrice={currentPrice} onPlaceOrder={placeOrderWithLevels} /> },

@@ -9,6 +9,8 @@ export interface PanelDef {
   min: { w: number; h: number };
   /** When set the panel is folded: it shrinks to this many rows (the panels below move up) and its saved size is kept */
   collapsedH?: number;
+  /** Cannot be dragged: it keeps its place in the layout and can only be resized from the bottom-right corner */
+  fixed?: boolean;
 }
 
 interface Props {
@@ -65,11 +67,15 @@ export const Workspace: React.FC<Props> = ({ storageKey, panels, defaults, rows,
 
   const base: Rects = useMemo(() => {
     const fold = panels.filter((p) => p.collapsedH && rects[p.id]);
-    if (!fold.length) return rects;
+    const pinned = panels.filter((p) => p.fixed && rects[p.id] && defaults[p.id]);
+    if (!fold.length && !pinned.length) return rects;
     const next = { ...rects };
+    // a fixed panel always sits where the layout puts it (a saved position from before it was fixed is ignored)
+    pinned.forEach((p) => { next[p.id] = { ...rects[p.id], x: defaults[p.id].x, y: defaults[p.id].y }; });
     fold.forEach((p) => { next[p.id] = { ...rects[p.id], h: Math.min(rects[p.id].h, p.collapsedH!) }; });
-    return compact(next);
-  }, [rects, panels]);
+    return compact(next, pinned[0]?.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rects, panels, defaults]);
   const [drag, setDrag] = useState<{ id: string; mode: 'move' | 'resize'; px: number; py: number; orig: Rect; dx: number; dy: number } | null>(null);
   const minOf = (id: string) => panels.find((p) => p.id === id)?.min ?? { w: 2, h: 3 };
 
@@ -86,6 +92,7 @@ export const Workspace: React.FC<Props> = ({ storageKey, panels, defaults, rows,
 
   const start = (id: string, mode: 'move' | 'resize') => (e: React.PointerEvent) => {
     if (locked || e.button > 0) return;
+    if (mode === 'move' && panels.find((p) => p.id === id)?.fixed) return;
     e.preventDefault();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     setDrag({ id, mode, px: e.clientX, py: e.clientY, orig: base[id], dx: 0, dy: 0 });
@@ -122,7 +129,8 @@ export const Workspace: React.FC<Props> = ({ storageKey, panels, defaults, rows,
             {moving && <div className="ws-ghost" style={{ left: r.x * cellW, top: r.y * rowH, width: r.w * cellW, height: r.h * rowH }} />}
             <div className={`ws-cell ${moving ? 'moving' : ''}`} style={style} data-panel={id}>
               <div className="ws-inner">
-                {!locked && (
+                {!locked && panel.fixed && <div className="ws-grip ws-grip-fixed" title="This panel stays in place: resize it from the bottom-right corner">{panel.title}</div>}
+                {!locked && !panel.fixed && (
                   <div className="ws-grip" title="Drag to move this panel" onPointerDown={start(id, 'move')} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
                     ⠿ {panel.title}
                   </div>
