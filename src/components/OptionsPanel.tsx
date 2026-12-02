@@ -7,6 +7,7 @@ import { RealMarketDataService, OptionChainData } from '../services/realMarketDa
 import { OptionSide, RatedOption, daysToExpiry, rankOtmOptions, rankZeroDte } from '../utils/optionScoring';
 import { etClock } from '../utils/lateDay';
 import { PickLogView } from './PickLogView';
+import { HORIZONS, HorizonId, horizonExpiries, rankHorizon } from '../utils/optionHorizons';
 import { PickEntry, loadPicks } from '../utils/pickLog';
 import './OptionsPanel.css';
 
@@ -51,7 +52,8 @@ export const OptionsPanel: React.FC<OptionsPanelProps> = ({
   onBuyOption,
 }) => {
   const [optionType, setOptionType] = useState<OptionSide>('call');
-  const [view, setView] = useState<'best' | 'zero' | 'chain' | 'log'>('best');
+  const [view, setView] = useState<'best' | 'zero' | 'horizon' | 'chain' | 'log'>('best');
+  const [horizonId, setHorizonId] = useState<HorizonId>('swing');
   const [picks, setPicks] = useState<PickEntry[]>(loadPicks);
   useEffect(() => {
     if (view !== 'log') return;
@@ -197,15 +199,37 @@ export const OptionsPanel: React.FC<OptionsPanelProps> = ({
       .sort((a, b) => a.strike - b.strike);
   }, [chains, chainExpiry, optionType, currentPrice]);
 
+  // Horizon picker: load the few expiries inside the chosen holding period (longer ones are outside the usual scan)
+  const horizon = HORIZONS.find((h) => h.id === horizonId)!;
+  useEffect(() => {
+    if (view !== 'horizon' || !expiryDates.length) return;
+    let cancelled = false;
+    const load = () =>
+      Promise.all(horizonExpiries(horizon, expiryDates).map(loadChain)).then((list) => {
+        if (cancelled) return;
+        const next: Record<string, ExpiryChain> = {};
+        list.forEach((c) => { if (c) next[c.expiry] = c; });
+        if (Object.keys(next).length) setChains((prev) => ({ ...prev, ...next }));
+      });
+    void load();
+    const id = setInterval(() => void load(), 60_000);
+    return () => { cancelled = true; clearInterval(id); };
+  }, [view, horizon, expiryDates, loadChain]);
+  const horizonPicks = useMemo(
+    () => (currentPrice > 0 ? rankHorizon(horizon, optionType, horizonExpiries(horizon, expiryDates).map((d) => chains[d]).filter(Boolean), currentPrice) : []),
+    [horizon, optionType, expiryDates, chains, currentPrice]
+  );
+
   // With a live feed, refresh the contracts on screen every few seconds (the full scan above runs once a minute)
   const liveKeys = useMemo(() => {
     const keys: string[] = [];
     if (view === 'best') ranked.slice(0, 8).forEach((r) => keys.push(`${symbol}|${r.expiry}|${r.contract.strike}|${optionType}`));
+    else if (view === 'horizon') horizonPicks.forEach((r) => keys.push(`${symbol}|${r.expiry}|${r.contract.strike}|${optionType}`));
     else if (view === 'zero') [...zeroBest.call, ...zeroBest.put].forEach((r) => keys.push(`${symbol}|${r.expiry}|${r.contract.strike}|${r.side}`));
     else chainRows.forEach((c) => keys.push(`${symbol}|${chainExpiry}|${c.strike}|${optionType}`));
     if (selected) keys.push(`${symbol}|${selected.expiry}|${selected.option.strike}|${optionType}`);
     return [...new Set(keys)].join(',');
-  }, [view, ranked, zeroBest, chainRows, chainExpiry, selected, symbol, optionType]);
+  }, [view, ranked, horizonPicks, zeroBest, chainRows, chainExpiry, selected, symbol, optionType]);
 
   // newest quotes (from the 3-second refresh or the live stream) written into the chains and the selected contract
   type LiveQuote = { key: string; bid: number; ask: number; last: number; iv?: number };
@@ -379,6 +403,9 @@ export const OptionsPanel: React.FC<OptionsPanelProps> = ({
           <button type="button" className={view === 'zero' ? 'active' : ''} onClick={() => setView('zero')}>
             ⚡ 0DTE
           </button>
+          <button type="button" className={view === 'horizon' ? 'active' : ''} onClick={() => setView('horizon')}>
+            🧭 By horizon
+          </button>
           <button type="button" className={view === 'chain' ? 'active' : ''} onClick={() => setView('chain')}>
             Full chain
           </button>
@@ -402,6 +429,56 @@ export const OptionsPanel: React.FC<OptionsPanelProps> = ({
 
         {view === 'log' ? (
           <PickLogView picks={picks} onCleared={() => setPicks([])} />
+        ) : view === 'horizon' ? (
+          <div className="best-list">
+            <div className="horizon-chips">
+              <button type="button" onClick={() => setView('zero')} title="Contracts expiring today">0DTE</button>
+              {HORIZONS.map((h) => (
+                <button key={h.id} type="button" className={h.id === horizonId ? 'active' : ''} onClick={() => { setHorizonId(h.id); setSelected(null); }}>{h.label}</button>
+              ))}
+            </div>
+            <div className="best-note">
+              <b>{horizon.label}</b> {optionType}s: {horizon.note} Ranked on cost of the exposure (spread, delta near {horizon.delta.toFixed(2)}, break-even
+              and time value lost per day). It does not say which way the stock will go: pick CALL or PUT yourself, above.
+            </div>
+            {!expiryDates.length ? (
+              <div className="no-data">{loading ? 'Loading options chain...' : error || 'No expirations loaded yet'}</div>
+            ) : horizonPicks.length === 0 ? (
+              <div className="no-data">
+                {horizonExpiries(horizon, expiryDates).length === 0
+                  ? `${symbol} has no expiry ${horizon.minDte}–${horizon.maxDte} days out`
+                  : 'No liquid contract fits this horizon right now (or the chains are still loading)'}
+              </div>
+            ) : (
+              horizonPicks.map((r) => (
+                <div
+                  key={`${r.expiry}-${r.contract.strike}`}
+                  className={`best-row ${isSelected(r.expiry, r.contract.strike) ? 'selected' : ''}`}
+                  onClick={() => select(r.expiry, r.contract)}
+                >
+                  <span className={`grade grade-${r.grade}`} title={`Score ${r.score.toFixed(0)}/100`}>{r.grade}<small>{r.score.toFixed(0)}</small></span>
+                  <div className="best-main">
+                    <div className="best-title">
+                      ${r.contract.strike.toFixed(2)} {optionType.toUpperCase()} {r.itm ? <small>ITM</small> : <small>OTM</small>}
+                      <span className="best-expiry">{fmtExpiry(r.expiry)} · {Math.round(r.dte)}d</span>
+                    </div>
+                    <div className="best-stats">
+                      <span>Δ {r.delta.toFixed(2)}</span>
+                      <span>Spread {(r.spreadPct * 100).toFixed(0)}%</span>
+                      <span>Time value {(r.extrinsicPct * 100).toFixed(0)}% of price</span>
+                      <span>Decay ≈{(r.decayPerDay * 100).toFixed(1)}%/day</span>
+                      <span>B/E ${r.breakeven.toFixed(2)} ({r.breakevenMove >= 0 ? '+' : ''}{(r.breakevenMove * 100).toFixed(1)}%)</span>
+                      <span>Max loss ${r.maxLoss.toFixed(0)}</span>
+                      <span>Bid ${r.contract.bid.toFixed(2)} / Ask ${r.contract.ask.toFixed(2)}</span>
+                      <span>Vol {r.contract.volume.toLocaleString()}</span>
+                      <span>OI {r.contract.openInterest.toLocaleString()}</span>
+                    </div>
+                  </div>
+                  <span className="best-price">${r.mid.toFixed(2)}</span>
+                </div>
+              ))
+            )}
+          </div>
         ) : view === 'zero' ? (
           <div className="best-list">
             <div className="best-note">
