@@ -160,7 +160,7 @@ export class RealMarketDataService {
       range,
       prepost: String(includePrePost),
       ...(yahooOnly ? { yahoo: '1' } : {}),
-    });
+    }, 40000, true);
 
     if (!Array.isArray(data.bars) || data.bars.length === 0) {
       throw new Error(`No market data returned for ${symbol}`);

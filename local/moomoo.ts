@@ -736,7 +736,7 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
   };
   const unavailable = (why: string): ApiResult => ({ status: 503, body: { error: `Moomoo: ${why || 'no data'}` } });
 
-  return async (path, query) => {
+  const handle: RouteFn = async (path, query) => {
     const p = path.replace(/^\/+|\/+$/g, '');
     if (p === 'moomoo-status') {
       return {
@@ -969,5 +969,18 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
     const result = await route(path, query);
     if (result.status === 200 && (p === 'quote' || p === 'quotes')) tag(result.body, 'yahoo');
     return result;
+  };
+
+  // The same chart asked for twice at once (re-renders, the chart and a script, a retry) shares one OpenD request: OpenD
+  // answers one thing at a time, so duplicates only queue up behind each other and make everything time out.
+  const chartInFlight = new Map<string, Promise<ApiResult>>();
+  return (path, query) => {
+    if (path.replace(/^\/+|\/+$/g, '') !== 'chart') return handle(path, query);
+    const key = JSON.stringify([query.symbol, query.interval, query.range, query.prepost, query.scan, query.yahoo]);
+    const running = chartInFlight.get(key);
+    if (running) return running;
+    const job = handle(path, query).finally(() => chartInFlight.delete(key));
+    chartInFlight.set(key, job);
+    return job;
   };
 }
