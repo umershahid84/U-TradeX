@@ -40,3 +40,5 @@ coverage/
 *.log
 .cache/
 
+
+release/
