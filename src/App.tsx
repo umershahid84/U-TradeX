@@ -111,6 +111,9 @@ const useIsMobile = (): boolean => {
 };
 
 // Length in ms of an intraday Yahoo interval; 0 for daily and above
+/** Seconds timeframes: no data source offers second candles, so they are built here from the live price, from now on */
+const SECONDS_TF: Record<string, number> = { '1s': 1, '5s': 5, '10s': 10, '15s': 15, '30s': 30 };
+
 const intradayIntervalMs = (interval: string): number => {
   const m = /^(\d+)(m|h)$/.exec(interval);
   if (!m) return 0;
@@ -270,6 +273,7 @@ function App() {
       '1s': '1m',  // Yahoo doesn't support seconds, use 1m as closest
       '5s': '1m',
       '10s': '1m',
+      '15s': '1m',
       '30s': '1m',
       '1m': '1m',
       '2m': '2m',
@@ -360,6 +364,15 @@ function App() {
           : ''
       );
       
+      // second candles have no history: start empty and build them from the live price
+      if (SECONDS_TF[timeframe]) {
+        setChartData([]);
+        setRangeNote(`${timeframe} candles are built from the live price since you opened this chart (no history, no volume)`);
+        setChartSource('live price');
+        setConnectionStatus('connecting');
+        return;
+      }
+
       try {
         const toTimeframe = (bars: ChartData[]) =>
           timeframe === '10m' ? aggregateBars(bars, 10 * 60 * 1000) : timeframe === '4h' ? aggregate4h(bars) : bars;
@@ -408,6 +421,19 @@ function App() {
       
       // Update chart with new price
       setChartData((prevData) => {
+        const secs = SECONDS_TF[timeframe];
+        if (secs) {
+          const ms = secs * 1000;
+          const bucket = Math.floor(Date.now() / ms) * ms;
+          const last = prevData[prevData.length - 1];
+          if (last && last.time === bucket) {
+            const next = prevData.slice(0, -1);
+            next.push({ ...last, close: price, high: Math.max(last.high, price), low: Math.min(last.low, price) });
+            return next;
+          }
+          const open = last ? last.close : price;
+          return [...prevData, { time: bucket, open, high: Math.max(open, price), low: Math.min(open, price), close: price, volume: 0 }].slice(-3000);
+        }
         const newData = [...prevData];
         const lastBar = newData[newData.length - 1];
 
@@ -907,10 +933,10 @@ function App() {
                 </div>
                 {chartSource && (
                   <div
-                    className={`data-source ${chartSource.includes('moomoo') ? 'moomoo' : 'yahoo'}`}
-                    title={chartSource === 'moomoo' ? 'Candles come from your Moomoo OpenD' : chartSource === 'moomoo+yahoo' ? 'Newest candles from Moomoo, older history from Yahoo' : 'Candles come from Yahoo Finance (delayed)'}
+                    className={`data-source ${chartSource.includes('moomoo') || chartSource === 'live price' ? 'moomoo' : 'yahoo'}`}
+                    title={chartSource === 'live price' ? 'Second candles are built in the app from the live price feed, starting when you opened this timeframe' : chartSource === 'moomoo' ? 'Candles come from your Moomoo OpenD' : chartSource === 'moomoo+yahoo' ? 'Newest candles from Moomoo, older history from Yahoo' : 'Candles come from Yahoo Finance (delayed)'}
                   >
-                    Candles: {chartSource === 'moomoo' ? 'Moomoo' : chartSource === 'moomoo+yahoo' ? 'Moomoo + Yahoo history' : 'Yahoo (delayed)'}
+                    Candles: {chartSource === 'moomoo' ? 'Moomoo' : chartSource === 'moomoo+yahoo' ? 'Moomoo + Yahoo history' : chartSource === 'live price' ? 'built from the live price' : 'Yahoo (delayed)'}
                   </div>
                 )}
               </div>
