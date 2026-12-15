@@ -16,6 +16,8 @@ interface Props {
   updatedAt: number;
   dataAsOf: number;
   breadth: { up: number; down: number; total: number };
+  /** Whether most scanned stocks are moving up, down or neither (setups that agree rank higher) */
+  marketBias: 'bull' | 'bear' | 'mixed';
   curls: CurlSetup[];
   board: GapAlert[];
   clearBoard: () => void;
@@ -111,7 +113,7 @@ const Card: React.FC<{ s: AirGapSetup; n: number; onSelect: (sym: string) => voi
  * A full-screen air gap dashboard: markets and breadth, the best three setups as cards, today's alerts with live status,
  * and the ranked table. Panels can be switched between Full, Focus (cards and alerts) and Table layouts.
  */
-export const AirGapDashboard: React.FC<Props> = ({ settings, update, ranked, setups, progress, updatedAt, dataAsOf, breadth, curls, board, clearBoard, listInfo, onSelect, onClose }) => {
+export const AirGapDashboard: React.FC<Props> = ({ settings, update, ranked, setups, progress, updatedAt, dataAsOf, breadth, marketBias, curls, board, clearBoard, listInfo, onSelect, onClose }) => {
   const [direction, setDirection] = useState<Direction>('all');
   const [layout, setLayout] = useState<Layout>(() => {
     try {
@@ -122,6 +124,10 @@ export const AirGapDashboard: React.FC<Props> = ({ settings, update, ranked, set
     }
   });
   const [tableAll, setTableAll] = useState(false);
+  // the table: which setups (by state) and what to sort by (default: setup strength)
+  const [stateFilter, setStateFilter] = useState<'all' | 'entry' | 'running' | 'setup'>('all');
+  const [sortBy, setSortBy] = useState<'score' | 'symbol' | 'roomAtr' | 'rr' | 'reach'>('score');
+  const [sortDesc, setSortDesc] = useState(true);
   // draggable panels: where each one is (per layout), whether the arrangement is locked, and the drag in progress
   const [rects, setRects] = useState<Rects>(() => loadRects(`airGapDashGrid:${layout}`, DEFAULTS[layout]));
   const [locked, setLocked] = useState(() => {
@@ -179,6 +185,20 @@ export const AirGapDashboard: React.FC<Props> = ({ settings, update, ranked, set
   const list = useMemo(
     () => ranked.filter((s) => (direction === 'all' ? true : direction === 'long' ? s.side === 'long' : direction === 'short' ? s.side === 'short' : mine.has(s.symbol))),
     [ranked, direction, mine]
+  );
+  const tableRows = useMemo(() => {
+    const rows = list.filter((s) => stateFilter === 'all' || s.state === stateFilter);
+    const val = (s: AirGapSetup): number | string => (sortBy === 'symbol' ? s.symbol : sortBy === 'reach' ? s.reach ?? -1 : s[sortBy]);
+    return [...rows].sort((a, b) => {
+      const x = val(a), y = val(b);
+      const c = typeof x === 'string' ? x.localeCompare(String(y)) : (x as number) - (y as number);
+      return sortDesc ? -c : c;
+    });
+  }, [list, stateFilter, sortBy, sortDesc]);
+  const sortHead = (key: typeof sortBy, label: string) => (
+    <th className="agd-sortable" onClick={() => { if (sortBy === key) setSortDesc((d) => !d); else { setSortBy(key); setSortDesc(key !== 'symbol'); } }} title="Click to sort">
+      {label}{sortBy === key ? (sortDesc ? ' ▾' : ' ▴') : ''}
+    </th>
   );
   const toggleLock = () => {
     setLocked((v) => {
@@ -329,6 +349,7 @@ export const AirGapDashboard: React.FC<Props> = ({ settings, update, ranked, set
             })}
             <div className="agd-breadth">
               <div className="agd-breadth-head"><b>Breadth</b><span>{breadth.up.toLocaleString()} up · {breadth.down.toLocaleString()} down</span></div>
+              <small title="Setups that move with the market rank higher, setups against it lower">Market: {marketBias === 'bull' ? 'bullish (longs favoured)' : marketBias === 'bear' ? 'bearish (shorts favoured)' : 'mixed'}</small>
               <div className="agd-breadth-bar" title={`${upPct}% of scanned stocks are up today`}><i style={{ width: `${upPct}%` }} /></div>
               <small>{breadth.total ? `${upPct}% of the ${breadth.total.toLocaleString()} stocks scanned are up` : 'Start a scan to measure breadth'}</small>
             </div>
@@ -373,28 +394,39 @@ export const AirGapDashboard: React.FC<Props> = ({ settings, update, ranked, set
       table: (
         <>
             <h3 {...grab('table')}>
-              {tableAll ? 'All setups' : 'Top 10'} <small>sorted by setup strength · click a row for the chart</small>
+              {tableAll ? 'All setups' : 'Top 10'} <small>click a header to sort · click a row for the chart</small>
+              <span className="agd-chips">
+                {(['all', 'entry', 'running', 'setup'] as const).map((k) => (
+                  <button key={k} type="button" className={stateFilter === k ? 'on' : ''} onClick={() => setStateFilter(k)} title={k === 'setup' ? 'Setups forming: price has not broken out of its 5/12 cloud yet' : undefined}>
+                    {k === 'all' ? 'All states' : k === 'setup' ? 'Forming' : k[0].toUpperCase() + k.slice(1)}
+                  </button>
+                ))}
+              </span>
               <button type="button" className="agd-more" onClick={() => setTableAll((v) => !v)}>{tableAll ? 'Show top 10' : 'Show all'}</button>
             </h3>
             <div className="agd-scroll">
               <table>
-                <thead><tr><th>#</th><th>Symbol</th><th>Side</th><th>State</th><th>Price</th><th>Target</th><th>Room</th><th>Room (ATR)</th><th>ATR left</th><th>Source</th></tr></thead>
+                <thead><tr><th>#</th>{sortHead('symbol', 'Symbol')}<th>Side</th><th>State</th><th>Price</th><th>Entry</th><th>Stop</th><th>Target</th><th>Room</th>{sortHead('roomAtr', 'Room (ATR)')}{sortHead('rr', 'R/R')}{sortHead('reach', 'ATR left')}{sortHead('score', 'Strength')}<th>Source</th></tr></thead>
                 <tbody>
-                  {(tableAll ? list.slice(0, 200) : list.slice(0, 10)).map((s, i) => (
+                  {(tableAll ? tableRows.slice(0, 200) : tableRows.slice(0, 10)).map((s, i) => (
                     <tr key={s.symbol} onClick={() => onSelect(s.symbol)}>
                       <td>{i + 1}</td>
                       <td><b>{s.symbol}</b></td>
                       <td className={s.side === 'long' ? 'up' : 'down'}>{s.side === 'long' ? '▲ long' : '▼ short'}{!s.aligned ? ' ·' : ''}{!s.aligned && <em> vs trend</em>}</td>
                       <td>{s.state}</td>
                       <td>${money(s.price)}</td>
+                      <td>${money(s.entry)}</td>
+                      <td>${money(s.stop)} <small>{s.riskPct.toFixed(1)}%</small></td>
                       <td>${money(s.target)} <small>{s.targetLabel}</small></td>
                       <td>${money(s.room)} <small>{s.roomPct.toFixed(1)}%</small></td>
                       <td>{s.roomAtr.toFixed(1)}</td>
+                      <td className={s.rr >= 2 ? 'up' : s.rr < 1 ? 'down' : ''}>{s.rr.toFixed(1)}</td>
                       <td className={s.reach !== null && s.reach >= 1 ? 'up' : 'down'}>{s.atrLeft === null ? '—' : `$${money(s.atrLeft)}`}</td>
+                      <td>{s.score.toFixed(1)}</td>
                       <td><span className={`agd-src ${s.source}`}>{s.source === 'moomoo' ? 'Moomoo' : 'Yahoo'}</span></td>
                     </tr>
                   ))}
-                  {list.length === 0 && <tr><td colSpan={10} className="agd-empty">Nothing to show yet.</td></tr>}
+                  {list.length === 0 && <tr><td colSpan={14} className="agd-empty">Nothing to show yet.</td></tr>}
                 </tbody>
               </table>
             </div>

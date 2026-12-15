@@ -1073,6 +1073,7 @@ function App() {
           updatedAt={gap.updatedAt}
           dataAsOf={Object.values(gap.setups).reduce((m, s) => Math.max(m, s.asOf), 0)}
           breadth={gap.breadth}
+          marketBias={gap.marketBias}
           curls={gap.curls}
           board={gap.board}
           clearBoard={gap.clearBoard}

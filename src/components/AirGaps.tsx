@@ -44,6 +44,7 @@ const Row: React.FC<{ s: AirGapSetup; rank?: number; active: boolean; onSelect: 
     <div className="ag-mid">
       <span>Target <b>${money(s.target)}</b> <small>({s.targetLabel})</small></span>
       <span>Room <b>${money(s.room)}</b> <small>{s.roomPct.toFixed(1)}% · {s.roomAtr.toFixed(1)} ATR</small></span>
+      <span title="Room to the target divided by the risk to the stop">R/R <b className={s.rr >= 2 ? 'up' : s.rr < 1 ? 'down' : ''}>{s.rr.toFixed(1)}</b> <small>risk ${money(s.risk)}</small></span>
     </div>
     <div className="ag-bar" title={`Air gap from $${money(s.gapFrom)} to $${money(s.gapTo)}`}>
       <i style={{ width: `${Math.min(100, (s.roomAtr / 6) * 100)}%` }} />
@@ -110,6 +111,10 @@ export const AirGaps: React.FC<Props> = ({ settings, update, ranked, setupCount,
         <label className="ag-sound" title="A soft beep when a symbol newly shows a possible 5/12 curl">
           <input type="checkbox" checked={settings.curlSound} onChange={(e) => { update({ curlSound: e.target.checked }); if (e.target.checked) { enableSound(); playAlert('curl'); } }} />
           ∿ Curl sound
+        </label>
+        <label className="ag-sound" title="Raise alerts only from 9:25 ET to the close on weekdays">
+          <input type="checkbox" checked={settings.alertsFrom925} onChange={(e) => update({ alertsFrom925: e.target.checked })} />
+          ⏰ Alerts from 9:25 ET
         </label>
         <label className="ag-sound">
           <input type="checkbox" checked={settings.sound} onChange={(e) => { update({ sound: e.target.checked }); if (e.target.checked) { enableSound(); playAlert('entry'); } }} />

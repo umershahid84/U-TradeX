@@ -115,3 +115,8 @@
 .agd-curl.up { border-left-color: #26a69a; } .agd-curl.down { border-left-color: #ef5350; }
 .agd-curl b { color: #fff; font-size: 13px; }
 .agd-csub { font-size: 10.5px; color: #8a8fb5; flex-basis: 100%; }
+
+.agd-sortable { cursor: pointer; user-select: none; } .agd-sortable:hover { color: #fff; }
+.agd-chips { display: inline-flex; gap: 4px; margin-left: 10px; vertical-align: middle; }
+.agd-chips button { background: #1a1e3f; border: 1px solid #3a3e6f; color: #c0c4e0; border-radius: 10px; padding: 1px 8px; font-size: 11px; cursor: pointer; }
+.agd-chips button.on { background: #2962ff; border-color: #2962ff; color: #fff; }

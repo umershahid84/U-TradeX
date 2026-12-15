@@ -42,6 +42,10 @@ export interface AirGapSetup {
   room: number;
   roomPct: number;
   roomAtr: number;
+  /** Risk to the stop from the current price, in dollars and percent, and reward:risk (room to the target divided by that risk) */
+  risk: number;
+  riskPct: number;
+  rr: number;
   /** ATR left today divided by the room: 1 or more means the day's usual range still covers the move */
   reach: number | null;
   /** Fast cloud above the slow one (long) or below (short): the trend agrees */
@@ -159,16 +163,21 @@ export const findAirGap = (symbol: string, bars: ChartData[], dailyAtr: number |
   const reach = atrLeft !== null && room > 0 ? atrLeft / room : null;
   const aligned = slow ? (long ? fast.top + fast.bottom > slow.top + slow.bottom : fast.top + fast.bottom < slow.top + slow.bottom) : true;
   const roomAtr = room / atr;
+  const stopPx = long ? fast.bottom - atr * 0.1 : fast.top + atr * 0.1;
+  const risk = Math.max(Math.abs(price - stopPx), atr * 0.05);
+  const rr = room / risk;
 
   // ranking: more room (in ATRs) is better, but only as far as the day's range can cover it
   const weight = state === 'entry' ? 1.25 : state === 'running' ? 1 : state === 'setup' ? 0.7 : 0;
-  const score = Math.min(roomAtr, 8) * Math.min(1, reach ?? 1) * weight * (aligned ? 1.1 : 0.85);
+  // room, risk and agreement: a setup with a poor reward:risk ranks lower (0.8x) and a good one higher (up to 1.2x)
+  const rrFactor = Math.max(0.8, Math.min(1.2, 0.8 + 0.1 * rr));
+  const score = Math.min(roomAtr, 8) * Math.min(1, reach ?? 1) * weight * (aligned ? 1.1 : 0.85) * rrFactor;
 
   return {
     symbol, side, price, atr, dailyAtr, atrLeft,
     entry: long ? fast.top : fast.bottom,
-    stop: long ? fast.bottom - atr * 0.1 : fast.top + atr * 0.1,
-    target, targetLabel, room, roomPct: (room / price) * 100, roomAtr, reach, aligned, state,
+    stop: stopPx,
+    target, targetLabel, room, roomPct: (room / price) * 100, roomAtr, risk, riskPct: (risk / price) * 100, rr, reach, aligned, state,
     breakTime: breakIdx >= 0 ? bars[breakIdx].time : null,
     gapFrom, gapTo: target, score, source, asOf: bars[n - 1].time,
     clouds: clouds.map(({ idx: _i, ...c }) => c),

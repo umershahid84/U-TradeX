@@ -26,10 +26,12 @@ export interface GapSettings {
   sound: boolean;
   /** A soft beep when a symbol newly shows a possible 5/12 curl */
   curlSound: boolean;
+  /** Raise alerts only from 9:25 ET to the close on weekdays, so overnight and pre-market noise does not alert */
+  alertsFrom925: boolean;
   running: boolean;
 }
 
-const DEFAULTS: GapSettings = { universe: 'ndx', interval: '5m', minRoomAtr: 1.5, sound: true, curlSound: false, running: false };
+const DEFAULTS: GapSettings = { universe: 'ndx', interval: '5m', minRoomAtr: 1.5, sound: true, curlSound: false, alertsFrom925: true, running: false };
 const KEY = 'airGapSettings';
 const CONCURRENCY = 6;
 const REFRESH_MS = 30_000;
@@ -177,6 +179,10 @@ export function useAirGapScanner({ watchlist, onAlert }: Options) {
   const handle = useCallback(
     (s: AirGapSetup, barMs: number) => {
       const min = settingsRef.current.minRoomAtr;
+      if (settingsRef.current.alertsFrom925) {
+        const c = etClock(Date.now());
+        if (c.weekday === 0 || c.weekday === 6 || c.minutes < 9 * 60 + 25 || c.minutes > 16 * 60) return;
+      }
       // only live data raises alerts: a closed market must not replay the last session's entries
       const fresh = Date.now() - (s.breakTime ?? 0) < Math.max(barMs, 300_000) * 8;
       if (s.state === 'entry' && s.roomAtr >= min && fresh) {
@@ -298,13 +304,18 @@ export function useAirGapScanner({ watchlist, onAlert }: Options) {
   }, []);
 
   // best first: only setups that still have room and have not reached their target
+  // the market agrees with a setup when most scanned stocks are moving its way (longs: 55% or more up, shorts: 55% or more down)
+  const marketBias: 'bull' | 'bear' | 'mixed' = breadth.total < 30 ? 'mixed' : breadth.up / breadth.total >= 0.55 ? 'bull' : breadth.down / breadth.total >= 0.55 ? 'bear' : 'mixed';
+  const marketFactor = (side: 'long' | 'short') => (marketBias === 'mixed' ? 1 : (marketBias === 'bull') === (side === 'long') ? 1.1 : 0.85);
   const ranked = useMemo(
     () =>
       Object.values(setups)
         .filter((s) => s.state !== 'target' && s.roomAtr >= settings.minRoomAtr)
+        .map((s) => ({ ...s, score: s.score * marketFactor(s.side) }))
         .sort((a, b) => b.score - a.score),
-    [setups, settings.minRoomAtr]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [setups, settings.minRoomAtr, marketBias]
   );
 
-  return { settings, update, setups, ranked, progress, updatedAt, board, clearBoard, russell, setRussell, listInfo, breadth, curls };
+  return { settings, update, setups, ranked, marketBias, progress, updatedAt, board, clearBoard, russell, setRussell, listInfo, breadth, curls };
 }
