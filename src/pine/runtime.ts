@@ -565,7 +565,15 @@ class Interp {
     if (name === 'syminfo.pointvalue') return 1;
     if (name === 'syminfo.mintick') return 0.01;
     if (name === 'timeframe.period') return 'chart';
-    if (name === 'timeframe.multiplier') return this.barMs() < 20 * 3600 * 1000 ? Math.max(1, Math.round(this.barMs() / 60000)) : 1;
+    // multiplier is in the unit of the timeframe: seconds for 5s/15s candles, minutes for minute and hour candles, 1 for D/W/M
+    if (name === 'timeframe.multiplier') {
+      const ms = this.barMs();
+      return ms < 60_000 ? Math.max(1, Math.round(ms / 1000)) : ms < 20 * 3600 * 1000 ? Math.max(1, Math.round(ms / 60000)) : 1;
+    }
+    if (name === 'timeframe.isseconds') return this.barMs() < 60_000;
+    if (name === 'timeframe.isminutes') return this.barMs() >= 60_000 && this.barMs() < 20 * 3600 * 1000;
+    if (name === 'timeframe.isticks') return false;
+    if (name === 'timeframe.isdwm') return this.barMs() >= 20 * 3600 * 1000;
     if (name === 'timeframe.in_seconds') return Math.round(this.barMs() / 1000);
     if (name === 'timeframe.isintraday') return this.barMs() < 20 * 3600 * 1000;
     if (name === 'timeframe.isdaily') return this.barMs() >= 20 * 3600 * 1000 && this.barMs() < 6 * 86400000;
