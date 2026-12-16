@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import { MoomooQuoteClient, withMoomoo, type MoomooConfig } from './local/moomoo'
 import { createPoliticiansRoute } from './local/politicians'
 import { handleStream } from './local/stream'
+import { visitorLog } from './local/visitors'
 
 // Serves /api/* locally with the same handlers Vercel runs in production (api/_lib/market.ts).
 // With MOOMOO_ENABLED=true in .env.local, live quotes come from your Moomoo account through the OpenD
@@ -60,7 +61,8 @@ export default defineConfig(({ mode }) => {
     console.log(`[moomoo] live data from OpenD at ${cfg.host}:${cfg.port} via ${cfg.protocol} (read-only${cfg.only ? ', Moomoo only' : ', Yahoo fallback'})`)
   }
   return {
-    plugins: [react(), marketApi(moomoo, createPoliticiansRoute(env.ALPHAVANTAGE_API_KEY || undefined, '.cache'))],
+    // MY_PUBLIC_IP (optional, comma separated, in .env.local) marks your own address when you open the tunnel link yourself
+    plugins: [visitorLog({ myIps: (env.MY_PUBLIC_IP || '').split(',') }), react(), marketApi(moomoo, createPoliticiansRoute(env.ALPHAVANTAGE_API_KEY || undefined, '.cache'))],
     server: {
       port: 3000,
       open: true

@@ -42,3 +42,6 @@ coverage/
 
 
 release/
+
+# visitor log (IP addresses of people who opened the platform)
+data/
