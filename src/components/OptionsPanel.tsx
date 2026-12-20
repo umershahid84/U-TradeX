@@ -69,7 +69,7 @@ export const OptionsPanel: React.FC<OptionsPanelProps> = ({
 
   const loadChain = useCallback(
     async (expiry: string): Promise<ExpiryChain | null> => {
-      const result = await marketData.fetchOptionsChain(symbol, expiry).catch((e: unknown) => {
+      const result = await marketData.fetchOptionsChain(symbol, expiry, true).catch((e: unknown) => {
         loadErrors.current.push(e instanceof Error ? e.message : String(e));
         return [];
       });
@@ -95,7 +95,7 @@ export const OptionsPanel: React.FC<OptionsPanelProps> = ({
       try {
         let dates: string[];
         try {
-          dates = await marketData.getOptionExpirations(symbol);
+          dates = await marketData.getOptionExpirations(symbol, true);
         } catch (e) {
           if (!cancelled) setError(`Could not load options for ${symbol}: ${e instanceof Error ? e.message : String(e)}`);
           return;
