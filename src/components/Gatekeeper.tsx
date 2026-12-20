@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { GkSymbol, useGatekeeper } from '../hooks/useGatekeeper';
 import { fmtMoney, fmtPacific } from '../utils/gatekeeper';
+import { GatekeeperCardDialog } from './GatekeeperCardDialog';
 import './Gatekeeper.css';
 
 const price = (n: number) => `$${n.toFixed(2)}`;
@@ -17,6 +18,7 @@ const STATE_NOTE: Record<string, string> = {
 export const Gatekeeper: React.FC = () => {
   const [symbol, setSymbol] = useState<GkSymbol>('SPY');
   const { data: d, status, error, refresh } = useGatekeeper(symbol);
+  const [cardOpen, setCardOpen] = useState(false);
 
   const book = d?.book ?? null;
   const node = d?.node ?? null;
@@ -42,6 +44,7 @@ export const Gatekeeper: React.FC = () => {
             <button key={s} type="button" className={s === symbol ? 'on' : ''} onClick={() => setSymbol(s)}>{s}</button>
           ))}
         </span>
+        <button type="button" className="gk-refresh" onClick={() => setCardOpen(true)} disabled={!d} title="Download or copy this card as an image">📤 Card</button>
         <button type="button" className="gk-refresh" onClick={refresh} title="Recheck now">↻</button>
       </div>
 
@@ -124,6 +127,7 @@ export const Gatekeeper: React.FC = () => {
           </p>
         </>
       )}
+      {cardOpen && d && <GatekeeperCardDialog data={d} onClose={() => setCardOpen(false)} />}
     </div>
   );
 };

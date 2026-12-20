@@ -27,7 +27,7 @@ const fmtMoney = (n: number) =>
   `${n >= 0 ? '+' : '-'}$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fmtPct = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r);
@@ -38,7 +38,7 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 }
 
 /** The "Rising Bars" mark, drawn to match the app logo */
-function drawLogo(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
+export function drawLogo(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
   const k = size / 100;
   ctx.save();
   ctx.translate(x, y);
