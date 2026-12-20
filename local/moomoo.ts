@@ -897,8 +897,8 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
         } catch (e) {
           client.lastError = errText(e);
         }
-        if (only) return unavailable(client.lastError || client.note || `no options for ${query.symbol}`);
-      } else if (only) {
+        if (only || query.source === 'moomoo') return unavailable(client.lastError || client.note || `no options for ${query.symbol}`);
+      } else if (only || query.source === 'moomoo') {
         return unavailable(`options for ${query.symbol} are not available from Moomoo here`);
       }
     }
@@ -958,7 +958,8 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
       const code = await codeOf(query.symbol ?? '');
       const interval = query.interval ?? '5m';
       const range = query.range ?? '1d';
-      if (only) {
+      // source=moomoo: this request must be answered by Moomoo or fail, whatever MOOMOO_ONLY says
+      if (only || query.source === 'moomoo') {
         // Moomoo-only: every candle comes from OpenD, nothing from Yahoo
         const base = interval === '2m' ? '1m' : interval;
         const spec = KL[base];

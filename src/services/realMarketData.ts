@@ -156,7 +156,9 @@ export class RealMarketDataService {
     range: string = '1d',
     includePrePost: boolean = false,
     /** Skip Moomoo for this request (scans must not use up its limited subscriptions) */
-    yahooOnly: boolean = false
+    yahooOnly: boolean = false,
+    /** Fail instead of falling back to Yahoo */
+    moomooOnly: boolean = false
   ): Promise<ChartData[]> {
     const data = await this.apiGet<{ bars: ChartData[] }>('chart', {
       symbol: this.normalizeSymbol(symbol),
@@ -164,6 +166,7 @@ export class RealMarketDataService {
       range,
       prepost: String(includePrePost),
       ...(yahooOnly ? { yahoo: '1' } : {}),
+      ...(moomooOnly ? { source: 'moomoo' } : {}),
     }, 40000, true);
 
     if (!Array.isArray(data.bars) || data.bars.length === 0) {
@@ -241,10 +244,11 @@ export class RealMarketDataService {
   lastChartSource: string = '';
 
   // Fetch real options chain data
-  async fetchOptionsChain(symbol: string, expirationDate?: string): Promise<OptionChain[]> {
+  async fetchOptionsChain(symbol: string, expirationDate?: string, moomooOnly = false): Promise<OptionChain[]> {
     // errors propagate so the options panel can show why (rather than an empty list)
     const params: Record<string, string> = { symbol: this.normalizeSymbol(symbol) };
     if (expirationDate) params.date = expirationDate;
+    if (moomooOnly) params.source = 'moomoo';
     const data = await this.apiGet<{ chains: OptionChain[]; source?: string }>('options', params);
     this.lastOptionsSource = data.source === 'moomoo' ? 'moomoo' : 'yahoo';
     return data.chains ?? [];
@@ -280,9 +284,10 @@ export class RealMarketDataService {
   }
 
   // Get available expiration dates for options
-  async getOptionExpirations(symbol: string): Promise<string[]> {
+  async getOptionExpirations(symbol: string, moomooOnly = false): Promise<string[]> {
     const data = await this.apiGet<{ expirations: string[] }>('options/expirations', {
       symbol: this.normalizeSymbol(symbol),
+      ...(moomooOnly ? { source: 'moomoo' } : {}),
     });
     return data.expirations ?? [];
   }

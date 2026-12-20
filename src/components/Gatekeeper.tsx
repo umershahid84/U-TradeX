@@ -50,7 +50,7 @@ export const Gatekeeper: React.FC = () => {
       </div>
 
       {status === 'loading' && !d && <div className="gk-note">Reading the {symbol} option chains…</div>}
-      {status === 'error' && <div className="gk-err">{error || 'Could not load the data'}<br /><small>The option chains need Moomoo (or Yahoo when Moomoo-only is off).</small></div>}
+      {status === 'error' && <div className="gk-err">{error || 'Could not load the data'}<br /><small>The Gatekeeper uses Moomoo data only (no Yahoo): it needs OpenD running on the computer that runs the app, with MOOMOO_ENABLED=true in .env.local.</small></div>}
 
       {d && (
         <>

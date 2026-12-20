@@ -93,16 +93,16 @@ export function useGatekeeper(symbol: GkSymbol) {
       const svc = RealMarketDataService.getInstance();
       const now = Date.now();
       // candles and price: every pass
-      bars.current = await svc.fetchChartData(symbol, '5m', '1d', false);
+      bars.current = await svc.fetchChartData(symbol, '5m', '1d', false, false, true);
       if (full || now - lastChainAt.current > CHAIN_EVERY_MS || !Object.keys(chains.current).length) {
-        const dates = await svc.getOptionExpirations(symbol);
+        const dates = await svc.getOptionExpirations(symbol, true);
         plan.current = pickExpiries(dates, now);
         const next: Record<string, OptionChain> = {};
         const queue = [...plan.current.all];
         const worker = async () => {
           while (queue.length) {
             const d = queue.shift()!;
-            const r = await svc.fetchOptionsChain(symbol, d).catch(() => []);
+            const r = await svc.fetchOptionsChain(symbol, d, true).catch(() => []);
             if (r[0]) next[d] = r[0];
           }
         };
@@ -114,10 +114,10 @@ export function useGatekeeper(symbol: GkSymbol) {
         for (const m of TRINITY) {
           if (m.symbol === symbol) continue;
           try {
-            const ds = await svc.getOptionExpirations(m.fetch);
+            const ds = await svc.getOptionExpirations(m.fetch, true);
             const two = pickExpiries(ds, now).near.slice(0, 2);
-            const cs = (await Promise.all(two.map((d) => svc.fetchOptionsChain(m.fetch, d).catch(() => [])))).map((r) => r[0]).filter(Boolean);
-            const px = m.symbol === 'SPX' ? await svc.fetchChartData('^GSPC', '5m', '1d', false) : await svc.fetchChartData(m.fetch, '5m', '1d', false);
+            const cs = (await Promise.all(two.map((d) => svc.fetchOptionsChain(m.fetch, d, true).catch(() => [])))).map((r) => r[0]).filter(Boolean);
+            const px = m.symbol === 'SPX' ? await svc.fetchChartData('^GSPC', '5m', '1d', false, false, true) : await svc.fetchChartData(m.fetch, '5m', '1d', false, false, true);
             const sp = px[px.length - 1].close;
             const b = buildBook(cs, sp, now);
             members.current[m.symbol] = { symbol: m.symbol, regime: b ? (b.net >= 0 ? 'positive' : 'negative') : null, net: b?.net ?? null, spot: sp, zeroGamma: b?.zeroGamma ?? null };

@@ -404,6 +404,10 @@ const routes: Record<string, (q: Query) => Promise<ApiResult>> = {
 };
 
 export async function route(path: string, query: Query): Promise<ApiResult> {
+  // a view that asked for Moomoo data only (source=moomoo) never gets Yahoo: this router is the Yahoo side
+  if (query.source === 'moomoo' && ['options', 'options/expirations', 'chart', 'quote', 'quotes'].includes(path.replace(/^\/+|\/+$/g, ''))) {
+    return fail(503, 'Moomoo is not connected here: this view uses Moomoo data only (start the app on the computer that runs OpenD, with MOOMOO_ENABLED=true)');
+  }
   const handler = routes[path.replace(/^\/+|\/+$/g, '')];
   if (!handler) return fail(404, `Unknown endpoint: ${path}`);
   return handler(query);

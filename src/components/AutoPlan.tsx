@@ -239,8 +239,8 @@ export const AutoPlan: React.FC<Props> = ({ chartRef, seriesRef, hostRef, symbol
     (async () => {
       try {
         const svc = RealMarketDataService.getInstance();
-        const exps = (await svc.getOptionExpirations(symbol)).slice(0, 4);
-        const chains = (await Promise.all(exps.map((d) => svc.fetchOptionsChain(symbol, d).catch(() => [])))).flat();
+        const exps = (await svc.getOptionExpirations(symbol, true)).slice(0, 4);
+        const chains = (await Promise.all(exps.map((d) => svc.fetchOptionsChain(symbol, d, true).catch(() => [])))).flat();
         if (!live) return;
         const g = computeGex(chains, spotRef.current);
         setGex(g ? { data: g, state: 'idle' } : { data: null, state: 'empty', note: 'No usable option open interest for this symbol' });
