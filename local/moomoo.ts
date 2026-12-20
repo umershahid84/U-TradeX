@@ -675,6 +675,10 @@ export class MoomooQuoteClient {
           volume: Number(String(b.volume ?? 0)),
           openInterest: x?.openInterest ?? 0,
           impliedVolatility: (x?.impliedVolatility ?? 0) / 100, // Moomoo reports percent
+          // Moomoo's own Greeks for the contract: gamma exposure is built from these instead of being re-estimated
+          delta: typeof x?.delta === 'number' ? x.delta : undefined,
+          gamma: typeof x?.gamma === 'number' ? x.gamma : undefined,
+          vega: typeof x?.vega === 'number' ? x.vega : undefined,
           inTheMoney: spot ? (call ? spot > strike : spot < strike) : false,
         };
       };

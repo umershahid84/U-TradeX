@@ -16,6 +16,8 @@ export interface Gex {
   net: number;
   expirations: number;
   strikes: { strike: number; call: number; put: number }[];
+  /** Where the per-strike gamma came from: the brokerage's own Greeks, or Black-Scholes from implied volatility */
+  gammaSource: 'moomoo' | 'estimated';
 }
 
 const SQRT_2PI = Math.sqrt(2 * Math.PI);
@@ -31,18 +33,27 @@ export const bsGamma = (spot: number, strike: number, iv: number, years: number)
 
 export const computeGex = (chains: OptionChain[], spot: number, now = Date.now()): Gex | null => {
   if (!(spot > 0) || !chains.length) return null;
-  type Row = { strike: number; oi: number; iv: number; years: number; sign: 1 | -1 };
+  type Row = { strike: number; oi: number; iv: number; years: number; sign: 1 | -1; g?: number };
   const rows: Row[] = [];
   for (const c of chains) {
     // contracts expire at the 4pm New York close, about 20:30 UTC on average across the year
     const expiry = Date.parse(`${c.expirationDate}T20:30:00Z`);
     // a contract expiring today still has a few hours: never less than a quarter of a trading day
     const years = Math.max(expiry - now, 2 * 3600 * 1000) / YEAR_MS;
-    for (const k of c.calls) if (k.openInterest > 0 && k.impliedVolatility > 0.01) rows.push({ strike: k.strike, oi: k.openInterest, iv: k.impliedVolatility, years, sign: 1 });
-    for (const k of c.puts) if (k.openInterest > 0 && k.impliedVolatility > 0.01) rows.push({ strike: k.strike, oi: k.openInterest, iv: k.impliedVolatility, years, sign: -1 });
+    for (const k of c.calls) if (k.openInterest > 0 && k.impliedVolatility > 0.01) rows.push({ strike: k.strike, oi: k.openInterest, iv: k.impliedVolatility, years, sign: 1, g: k.gamma });
+    for (const k of c.puts) if (k.openInterest > 0 && k.impliedVolatility > 0.01) rows.push({ strike: k.strike, oi: k.openInterest, iv: k.impliedVolatility, years, sign: -1, g: k.gamma });
   }
   if (!rows.length) return null;
-  const gexAt = (s: number, r: Row) => r.sign * bsGamma(s, r.strike, r.iv, r.years) * r.oi * 100 * s * s * 0.01;
+  // Moomoo's own gamma is used when it agrees with the Black-Scholes figure near the money (a check against a different
+  // unit or a stale Greek); the price scan for the zero-gamma level always uses Black-Scholes, as the Greek is only valid at today's price
+  const ratios = rows
+    .filter((r) => r.g !== undefined && r.g > 0 && Math.abs(r.strike / spot - 1) < 0.03)
+    .map((r) => (r.g as number) / bsGamma(spot, r.strike, r.iv, r.years))
+    .filter((x) => Number.isFinite(x) && x > 0)
+    .sort((a, b) => a - b);
+  const median = ratios.length ? ratios[Math.floor(ratios.length / 2)] : 0;
+  const useGreek = ratios.length >= 6 && median >= 0.6 && median <= 1.6;
+  const gexAt = (s: number, r: Row) => r.sign * (useGreek && r.g !== undefined && s === spot ? r.g : bsGamma(s, r.strike, r.iv, r.years)) * r.oi * 100 * s * s * 0.01;
 
   const byStrike = new Map<number, { call: number; put: number }>();
   for (const r of rows) {
@@ -90,6 +101,7 @@ export const computeGex = (chains: OptionChain[], spot: number, now = Date.now()
     net,
     expirations: chains.length,
     strikes,
+    gammaSource: useGreek ? 'moomoo' : 'estimated',
   };
 };
 

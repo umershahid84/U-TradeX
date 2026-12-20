@@ -36,6 +36,8 @@ export interface Book {
   putWall: number | null;
   /** Price where the total gamma flips sign, nearest to the price */
   zeroGamma: number | null;
+  /** The brokerage's own Greeks, or a Black-Scholes estimate */
+  gammaSource: 'moomoo' | 'estimated';
 }
 
 /** Black-Scholes vanna per share (zero rate): how delta moves when implied volatility moves */
@@ -78,6 +80,7 @@ export const buildBook = (chains: OptionChain[], spot: number, now = Date.now())
     callWall: g.callWall,
     putWall: g.putWall,
     zeroGamma: g.flip,
+    gammaSource: g.gammaSource,
   };
 };
 

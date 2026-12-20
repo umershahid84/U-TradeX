@@ -14,6 +14,10 @@ export interface OptionChainData {
   openInterest: number;
   impliedVolatility: number;
   inTheMoney: boolean;
+  /** Moomoo's own Greeks for the contract (absent from Yahoo) */
+  delta?: number;
+  gamma?: number;
+  vega?: number;
 }
 
 export interface QuoteDetails {
