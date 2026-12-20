@@ -39,7 +39,11 @@ const RETRY_AFTER_FAILURE_MS = 15000;
 type Query = Record<string, string | undefined>;
 
 // Yahoo-style index symbols the app uses -> Moomoo US index codes
-const INDEX_CODES: Record<string, string> = { '^GSPC': '.SPX', '^DJI': '.DJI', '^IXIC': '.IXIC', '^VIX': '.VIX' };
+const INDEX_CODES: Record<string, string> = {
+  '^GSPC': '.SPX', '^SPX': '.SPX', SPX: '.SPX', '^DJI': '.DJI', '^IXIC': '.IXIC', '^VIX': '.VIX', '^NDX': '.NDX', NDX: '.NDX',
+};
+// the index codes OpenD accepts are not documented for every index: when the first one gets no price the next is tried
+const INDEX_ALIASES: Record<string, string[]> = { '.SPX': ['.SPX', '.INX', 'SPX'], '.NDX': ['.NDX', 'NDX'] };
 
 /** App symbols the US feed can serve: plain tickers (BRK-B becomes BRK.B) and the main indices. Futures use Yahoo. */
 export const toMoomooCode = (symbol: string): string | null => {
@@ -736,6 +740,31 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
   };
   const unavailable = (why: string): ApiResult => ({ status: 503, body: { error: `Moomoo: ${why || 'no data'}` } });
 
+  // index codes: the first alias that returns a price is remembered for the session
+  const resolved = new Map<string, string>();
+  const resolveCode = async (code: string): Promise<string> => {
+    const aliases = INDEX_ALIASES[code];
+    if (!aliases) return code;
+    const known = resolved.get(code);
+    if (known) return known;
+    for (const alias of aliases) {
+      try {
+        const b = (await client.quotes([alias])).get(alias);
+        if (num(b?.curPrice)) {
+          resolved.set(code, alias);
+          return alias;
+        }
+      } catch {
+        /* try the next one */
+      }
+    }
+    return code;
+  };
+  const codeOf = async (symbol: string): Promise<string | null> => {
+    const c = toMoomooCode(symbol);
+    return c && c.startsWith('.') ? resolveCode(c) : c;
+  };
+
   const handle: RouteFn = async (path, query) => {
     const p = path.replace(/^\/+|\/+$/g, '');
     if (p === 'moomoo-status') {
@@ -743,6 +772,31 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
         status: 200,
         body: { enabled: true, protocol: cfg.protocol ?? 'tcp', host: cfg.host, port: cfg.port, moomooOnly: only, connected: client.connected, subscriptions: client.subscriptionCount, lastError: client.lastError || null, note: client.note || null, readOnly: true },
       };
+    }
+
+    // what OpenD answers for an index (default SPX): open http://localhost:3000/api/moomoo-probe?symbol=SPX to see it
+    if (p === 'moomoo-probe') {
+      const sym = (query.symbol || 'SPX').toUpperCase();
+      const base = toMoomooCode(sym);
+      const candidates = [...new Set([...(base && INDEX_ALIASES[base] ? INDEX_ALIASES[base] : base ? [base] : []), sym, `.${sym}`])];
+      const report: any[] = [];
+      for (const c of candidates) {
+        const row: any = { code: c };
+        try {
+          const b = (await client.quotes([c])).get(c);
+          row.quote = b ? { price: num(b.curPrice), name: b.name ?? null } : 'no quote returned';
+        } catch (e) {
+          row.quote = `error: ${errText(e)}`;
+        }
+        try {
+          const d = await client.optionExpirations(c);
+          row.expirations = { count: d.length, first: d.slice(0, 5) };
+        } catch (e) {
+          row.expirations = `error: ${errText(e)}`;
+        }
+        report.push(row);
+      }
+      return { status: 200, body: { symbol: sym, resolved: base ? resolved.get(base) ?? null : null, candidates: report, note: 'read-only check: quote and option expirations per code' } };
     }
 
     if (p === 'universe') {
@@ -755,7 +809,7 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
     }
 
     if (p === 'quote') {
-      const code = toMoomooCode(query.symbol ?? '');
+      const code = await codeOf(query.symbol ?? '');
       if (code) {
         try {
           const b = (await client.quotes([code])).get(code);
@@ -773,13 +827,15 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
     if (p === 'quotes') {
       const symbols = [...new Set((query.symbols ?? '').split(',').map((x) => x.trim()).filter(Boolean))];
       const eligible = symbols.filter((s) => toMoomooCode(s));
+      const codeFor = new Map<string, string>();
+      for (const s of eligible) codeFor.set(s, (await codeOf(s)) ?? toMoomooCode(s)!);
       const fromMoomoo = new Map<string, any>();
       let failure = '';
       if (eligible.length) {
         try {
-          const got = await client.quotes(eligible.map((s) => toMoomooCode(s)!));
+          const got = await client.quotes(eligible.map((s) => codeFor.get(s)!));
           for (const s of eligible) {
-            const b = got.get(toMoomooCode(s)!);
+            const b = got.get(codeFor.get(s)!);
             const regular = num(b?.curPrice);
             if (!b || regular === null) continue;
             const body = toQuoteBody(s, b, false);
@@ -823,8 +879,9 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
     }
 
     if (p === 'options/expirations' || p === 'options') {
-      const code = toMoomooCode(query.symbol ?? '');
-      if (code && !code.startsWith('.')) {
+      const code = await codeOf(query.symbol ?? '');
+      // index options (SPX, NDX) are tried too: OpenD answers, or says why it cannot
+      if (code) {
         try {
           const dates = await client.optionExpirations(code);
           if (p === 'options/expirations') return { status: 200, body: { expirations: dates, source: 'moomoo' }, cacheSeconds: 60 };
@@ -894,7 +951,7 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
     }
 
     if (p === 'chart') {
-      const code = toMoomooCode(query.symbol ?? '');
+      const code = await codeOf(query.symbol ?? '');
       const interval = query.interval ?? '5m';
       const range = query.range ?? '1d';
       if (only) {
