@@ -1,0 +1,33 @@
+.gk { background: #141938; border: 1px solid #2a2e4f; border-radius: 8px; padding: 12px; color: #cfd2e8; font-size: 12px; }
+.gk-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.gk-head h3 { margin: 0; font-size: 15px; color: #e0e0e0; flex: 1; }
+.gk-sym { display: inline-flex; gap: 4px; }
+.gk-sym button, .gk-refresh { background: #1a1e3f; border: 1px solid #3a3e6f; color: #c0c4e0; border-radius: 10px; padding: 2px 10px; font-size: 11px; cursor: pointer; }
+.gk-sym button.on { background: #2962ff; border-color: #2962ff; color: #fff; }
+.gk-note { color: #8a8fb5; padding: 8px 0; } .gk-err { color: #ef9a9a; padding: 8px 0; }
+.gk-card { border: 1px solid #3a3e6f; border-left: 4px solid #5c6bc0; border-radius: 8px; padding: 10px; background: #10142e; margin-bottom: 10px; }
+.gk-card.st-REJECT { border-left-color: #26a69a; } .gk-card.st-TESTING { border-left-color: #ffb74d; } .gk-card.st-BREAK { border-left-color: #ef5350; } .gk-card.none { border-left-color: #4a4e70; }
+.gk-card-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .gk-card-top b { letter-spacing: .5px; color: #fff; }
+.gk-tag { background: #26a69a22; color: #26a69a; border: 1px solid #26a69a66; border-radius: 4px; padding: 1px 6px; font-size: 10px; font-weight: 700; }
+.gk-state { border-radius: 4px; padding: 1px 6px; font-size: 10px; font-weight: 700; background: #5c6bc033; color: #9fa8da; }
+.gk-state.REJECT { background: #26a69a33; color: #4db6ac; } .gk-state.TESTING { background: #ffb74d33; color: #ffb74d; } .gk-state.BREAK { background: #ef535033; color: #ef9a9a; }
+.gk-since { color: #8a8fb5; margin: 2px 0 6px; font-size: 11px; }
+.gk-rule { line-height: 1.45; margin: 4px 0; } .gk-where { color: #8a8fb5; margin-top: 3px; }
+.gk-tests { display: flex; justify-content: space-between; margin: 8px 0 4px; color: #e0e0e0; font-weight: 600; }
+.gk-odds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.gk-odds span { background: #0d1030; border: 1px solid #22264a; border-radius: 6px; padding: 4px 6px; display: flex; flex-direction: column; font-size: 10px; color: #8a8fb5; }
+.gk-odds span b { font-size: 12px; color: #c0c4e0; } .gk-odds span.on { border-color: #2962ff; } .gk-odds span.on b { color: #fff; }
+.gk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+.gk-cell { background: #0d1030; border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 2px; } .gk-cell.wide { grid-column: 1 / -1; }
+.gk-cell small { color: #8a8fb5; font-size: 10px; } .gk-cell b { font-size: 12.5px; color: #e0e0e0; } .gk-cell em { font-style: normal; color: #8a8fb5; font-size: 10.5px; }
+.gk-cell.pos { border-left: 3px solid #26a69a; } .gk-cell.neg { border-left: 3px solid #ef5350; }
+.gk .up { color: #26a69a; } .gk .down { color: #ef5350; }
+.gk-range { margin: 4px 0 10px; } .gk-range-bar { position: relative; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #ef5350, #ffca28, #26a69a); }
+.gk-range-bar i { position: absolute; top: -3px; width: 4px; height: 14px; background: #fff; border-radius: 2px; transform: translateX(-2px); }
+.gk-range-ends { display: flex; justify-content: space-between; margin-top: 4px; font-size: 10.5px; color: #8a8fb5; }
+.gk h4 { margin: 8px 0 4px; font-size: 12px; color: #e0e0e0; } .gk h4 small { color: #8a8fb5; font-weight: 400; }
+.gk-moves { width: 100%; border-collapse: collapse; } .gk-moves td { padding: 3px 4px; border-bottom: 1px solid #22264a; } .gk-moves td:last-child { text-align: right; color: #8a8fb5; }
+.gk-trinity { background: #0d1030; border-radius: 6px; padding: 8px; border-left: 3px solid #ffb74d; } .gk-trinity.agree { border-left-color: #26a69a; }
+.gk-chips { display: flex; gap: 6px; margin-bottom: 4px; } .gk-chips span { border-radius: 10px; padding: 1px 8px; font-size: 11px; background: #22264a; }
+.gk-chips span.positive { color: #4db6ac; } .gk-chips span.negative { color: #ef9a9a; } .gk-chips span.na { color: #6e7391; }
+.gk-foot { color: #6e7391; font-size: 10.5px; line-height: 1.45; margin: 10px 0 0; }

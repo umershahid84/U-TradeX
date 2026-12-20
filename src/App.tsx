@@ -19,6 +19,7 @@ import { Scanner } from './components/Scanner';
 import { Politicians } from './components/Politicians';
 import { AirGaps } from './components/AirGaps';
 import { Backtest } from './components/Backtest';
+import { Gatekeeper } from './components/Gatekeeper';
 import { AirGapDashboard } from './components/AirGapDashboard';
 import { Workspace } from './components/Workspace';
 import { LayoutMenu } from './components/LayoutMenu';
@@ -168,7 +169,7 @@ const INTERVAL_NAME: Record<string, string> = {
   '10m': '10-minute', '15m': '15-minute', '30m': '30-minute', '1h': 'hourly', '4h': '4-hour', '1d': 'daily', '1wk': 'weekly', '1mo': 'monthly', '3mo': 'quarterly',
 };
 
-const TAB_IDS: SidebarTab[] = ['watchlist', 'scanner', 'bots', 'trade', 'options', 'sentiment', 'politicians', 'airgaps', 'backtest'];
+const TAB_IDS: SidebarTab[] = ['watchlist', 'scanner', 'bots', 'trade', 'options', 'sentiment', 'politicians', 'airgaps', 'gatekeeper', 'backtest'];
 
 const loadTab = (): SidebarTab => {
   const saved = getStorageValue('sidebarTab', 'watchlist');
@@ -825,6 +826,7 @@ function App() {
     <>
       {activeTab === 'watchlist' && <Watchlist activeSymbol={symbol} onSelect={(s) => { handleSymbolChange(s); if (isMobile) setMobileView('chart'); }} />}
       {activeTab === 'scanner' && <Scanner activeSymbol={symbol} onSelect={(s) => { handleSymbolChange(s); if (isMobile) setMobileView('chart'); }} />}
+      {activeTab === 'gatekeeper' && <Gatekeeper />}
       {activeTab === 'backtest' && <Backtest />}
       {activeTab === 'airgaps' && (
         <AirGaps
