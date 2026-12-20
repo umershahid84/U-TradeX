@@ -209,6 +209,72 @@ export const trackNode = (bars: ChartData[], node: Node, tol = NODE_TOLERANCE): 
   return { state: bars.length ? state : 'WATCH', since, tests, held, broke, testNumber: Math.max(1, tests.length), position };
 };
 
+export interface ProfileRow {
+  strike: number;
+  /** Positive call gamma and negative put gamma, in dollars per 1% move */
+  call: number;
+  put: number;
+  net: number;
+  /** Running total of net gamma from the lowest strike shown up to this one (the "aggregate GEX" line) */
+  aggregate: number;
+}
+
+export interface GexProfile {
+  rows: ProfileRow[];
+  /** The strikes with the biggest call and the biggest put gamma */
+  callWall: number | null;
+  putWall: number | null;
+  /** Where the aggregate line crosses zero, nearest to the price (the "gamma flip" of a strike chart) */
+  flip: number | null;
+  /** The strike where option holders would lose the least at expiry (all strikes of the chosen expiries) */
+  maxPain: number | null;
+}
+
+/**
+ * Gamma by strike for one or more expiries, laid out like a strike chart: call and put bars, their running total, the walls,
+ * the gamma flip and max pain. `rangePct` limits the strikes shown to that share of the price each way.
+ */
+export const gexProfile = (chains: OptionChain[], spot: number, rangePct: number, now = Date.now()): GexProfile | null => {
+  const book = buildBook(chains, spot, now);
+  if (!book) return null;
+  const shown = book.strikes.filter((s) => Math.abs(s.strike / spot - 1) <= rangePct).sort((a, b) => a.strike - b.strike);
+  let run = 0;
+  const rows: ProfileRow[] = shown.map((s) => ({ strike: s.strike, call: s.call, put: s.put, net: s.net, aggregate: (run += s.net) }));
+  if (!rows.length) return null;
+  const callWall = rows.reduce<ProfileRow | null>((b, r) => (r.call > 0 && (!b || r.call > b.call) ? r : b), null);
+  const putWall = rows.reduce<ProfileRow | null>((b, r) => (r.put < 0 && (!b || r.put < b.put) ? r : b), null);
+  let flip: number | null = null;
+  let best = Infinity;
+  for (let i = 1; i < rows.length; i++) {
+    const a = rows[i - 1], b = rows[i];
+    if ((a.aggregate < 0 && b.aggregate >= 0) || (a.aggregate > 0 && b.aggregate <= 0)) {
+      const x = a.strike + ((b.strike - a.strike) * (0 - a.aggregate)) / (b.aggregate - a.aggregate);
+      if (Math.abs(x - spot) < best) {
+        best = Math.abs(x - spot);
+        flip = x;
+      }
+    }
+  }
+  // max pain: total value option holders would receive at each possible settlement strike
+  const oi = new Map<number, { c: number; p: number }>();
+  for (const ch of chains) {
+    for (const k of ch.calls) oi.set(k.strike, { c: (oi.get(k.strike)?.c ?? 0) + (k.openInterest || 0), p: oi.get(k.strike)?.p ?? 0 });
+    for (const k of ch.puts) oi.set(k.strike, { c: oi.get(k.strike)?.c ?? 0, p: (oi.get(k.strike)?.p ?? 0) + (k.openInterest || 0) });
+  }
+  const strikes = [...oi.keys()].sort((a, b) => a - b);
+  let maxPain: number | null = null;
+  let low = Infinity;
+  for (const s of strikes) {
+    let pain = 0;
+    for (const [k, v] of oi) pain += v.c * Math.max(0, s - k) + v.p * Math.max(0, k - s);
+    if (pain < low) {
+      low = pain;
+      maxPain = s;
+    }
+  }
+  return { rows, callWall: callWall?.strike ?? null, putWall: putWall?.strike ?? null, flip, maxPain };
+};
+
 export interface ExpectedMove {
   label: string;
   days: number;

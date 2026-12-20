@@ -20,6 +20,8 @@ export interface GatekeeperData {
   moves: ExpectedMove[];
   trinity: TrinityResult | null;
   members: Member[];
+  /** The option chains behind the numbers, by expiry (for the strike chart) */
+  chains: Record<string, OptionChain>;
   source: 'moomoo' | 'yahoo' | '';
   updatedAt: number;
 }
@@ -78,7 +80,7 @@ export function useGatekeeper(symbol: GkSymbol) {
       symbol, spot, book, zero,
       zeroExpiry: plan.current.zero,
       zeroIsToday: plan.current.zero === today,
-      node, tracking, moves, members: list, trinity: trinity(list),
+      node, tracking, moves, members: list, trinity: trinity(list), chains: { ...chains.current },
       source: RealMarketDataService.getInstance().lastOptionsSource,
       updatedAt: now,
     });

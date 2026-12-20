@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { GkSymbol, useGatekeeper } from '../hooks/useGatekeeper';
 import { fmtMoney, fmtPacific } from '../utils/gatekeeper';
 import { GatekeeperCardDialog } from './GatekeeperCardDialog';
+import { GexChart } from './GexChart';
 import './Gatekeeper.css';
 
 const price = (n: number) => `$${n.toFixed(2)}`;
@@ -102,6 +103,9 @@ export const Gatekeeper: React.FC = () => {
               <div className="gk-range-ends"><span className="down">Put wall {price(pw!)}</span><span>{price(spot)} · {Math.round(pos)}%</span><span className="up">Call wall {price(cw!)}</span></div>
             </div>
           )}
+
+          <h4>Gamma exposure <small>(by strike, like Moomoo's Options → Analysis)</small></h4>
+          <GexChart d={d} />
 
           <h4>Expected move <small>(1 standard deviation from at-the-money IV)</small></h4>
           {d.moves.length ? (

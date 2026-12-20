@@ -31,3 +31,9 @@
 .gk-chips { display: flex; gap: 6px; margin-bottom: 4px; } .gk-chips span { border-radius: 10px; padding: 1px 8px; font-size: 11px; background: #22264a; }
 .gk-chips span.positive { color: #4db6ac; } .gk-chips span.negative { color: #ef9a9a; } .gk-chips span.na { color: #6e7391; }
 .gk-foot { color: #6e7391; font-size: 10.5px; line-height: 1.45; margin: 10px 0 0; }
+
+.gk-chart { background: #0d1030; border-radius: 8px; padding: 8px; margin-bottom: 8px; }
+.gk-chart-ctl { display: flex; gap: 10px; margin-bottom: 6px; font-size: 11px; color: #8a8fb5; } .gk-chart-ctl select { background: #1a1e3f; color: #e0e0e0; border: 1px solid #3a3e6f; border-radius: 4px; padding: 2px 4px; margin-left: 4px; }
+.gk-svg { width: 100%; height: auto; display: block; } .gk-svg text { font-family: system-ui, sans-serif; }
+.gk-legend { display: flex; flex-wrap: wrap; gap: 8px; font-size: 10px; color: #8a8fb5; margin-top: 4px; } .gk-legend .c { color: #26a69a; } .gk-legend .p { color: #ef5350; } .gk-legend .a { color: #5c7cfa; } .gk-legend .f { color: #ff9800; } .gk-legend .l { color: #9fa8da; }
+.gk-chart-facts { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 11px; color: #8a8fb5; } .gk-chart-facts b { color: #e0e0e0; }
