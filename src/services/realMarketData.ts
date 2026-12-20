@@ -249,7 +249,8 @@ export class RealMarketDataService {
     const params: Record<string, string> = { symbol: this.normalizeSymbol(symbol) };
     if (expirationDate) params.date = expirationDate;
     if (moomooOnly) params.source = 'moomoo';
-    const data = await this.apiGet<{ chains: OptionChain[]; source?: string }>('options', params);
+    // the server may have to wait for OpenD's request limits (10 option chains per 30 seconds): allow for that
+    const data = await this.apiGet<{ chains: OptionChain[]; source?: string }>('options', params, 60000, true);
     this.lastOptionsSource = data.source === 'moomoo' ? 'moomoo' : 'yahoo';
     return data.chains ?? [];
   }
@@ -288,7 +289,7 @@ export class RealMarketDataService {
     const data = await this.apiGet<{ expirations: string[] }>('options/expirations', {
       symbol: this.normalizeSymbol(symbol),
       ...(moomooOnly ? { source: 'moomoo' } : {}),
-    });
+    }, 45000, true);
     return data.expirations ?? [];
   }
 

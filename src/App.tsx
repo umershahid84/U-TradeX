@@ -113,6 +113,7 @@ const useIsMobile = (): boolean => {
 
 // Length in ms of an intraday Yahoo interval; 0 for daily and above
 /** Seconds timeframes: no data source offers second candles, so they are built here from the live price, from now on */
+const NO_DATA: ChartData[] = [];
 const SECONDS_TF: Record<string, number> = { '1s': 1, '5s': 5, '10s': 10, '15s': 15, '30s': 30 };
 
 const intradayIntervalMs = (interval: string): number => {
@@ -184,6 +185,8 @@ function App() {
   const [timeRange, setTimeRange] = useState<TimeRange>('1D');
   const [chartData, setChartData] = useState<ChartData[]>([]);
   const [currentPrice, setCurrentPrice] = useState<number>(0);
+  // the symbol the candles on screen belong to: a chart for another symbol is never given them
+  const [dataSymbol, setDataSymbol] = useState('');
   // Sentiment of the charted symbol; null until there is enough data to read
   const [fearGreedData, setFearGreedData] = useState<FearGreedData | null>(null);
   const [marketFearGreed, setMarketFearGreed] = useState<MarketFearGreed | null>(null);
@@ -357,6 +360,7 @@ function App() {
     if (shownSymbol.current !== symbol) {
       shownSymbol.current = symbol;
       setChartData([]);
+      setDataSymbol('');
       setCurrentPrice(0);
     }
     const loadData = async () => {
@@ -375,6 +379,7 @@ function App() {
       // second candles have no history: start empty and build them from the live price
       if (SECONDS_TF[timeframe]) {
         setChartData([]);
+        setDataSymbol(symbol);
         setRangeNote(`${timeframe} candles are built from the live price since you opened this chart (no history, no volume)`);
         setChartSource('live price');
         setConnectionStatus('connecting');
@@ -397,6 +402,7 @@ function App() {
           }
         }
         setChartData(data);
+        setDataSymbol(symbol);
         setChartSource(marketData.lastChartSource);
         
         if (data.length > 0) {
@@ -870,7 +876,7 @@ function App() {
           symbol={symbol}
           currentPrice={currentPrice}
           balance={account.balance}
-          chartData={chartData}
+          chartData={dataSymbol === symbol ? chartData : NO_DATA}
           chartLabel={`${timeframe} · ${timeRange}`}
           onBuyOption={buyOption}
         />
@@ -955,12 +961,13 @@ function App() {
 
             <ErrorBoundary label="the chart" resetKey={symbol} settingsKeys={['cloudConfig', 'autoChart', 'customIndicators']}>
             <TradingChart
+              key={symbol}
               hideToolbar={useWs}
               uiCommand={chartCmd}
               onUiState={setChartUi}
               symbol={symbol}
               timeframe={timeframe}
-              data={chartData}
+              data={dataSymbol === symbol ? chartData : NO_DATA}
               onPriceUpdate={setCurrentPrice}
               includeAfterHours={includeAfterHours}
               alerts={alerts}

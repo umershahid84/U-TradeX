@@ -484,13 +484,13 @@ export class MoomooQuoteClient {
     const out: Bar[] = [];
     let key: unknown = null;
     for (let page = 0; page < 12; page++) {
-      const res = await t.RequestHistoryKL({
+      const res = await this.limited('history', 20, () => t.RequestHistoryKL({
         c2s: {
           rehabType: 1, klType: spec.klType, security: this.securities([code])[0], beginTime: from, endTime: to, maxAckKLNum: 1000,
           ...(extended && spec.ms < 86_400_000 ? { extendedTime: true } : {}),
           ...(key ? { nextReqKey: key } : {}),
         },
-      });
+      }));
       out.push(...klToBars(res?.s2c?.klList));
       key = res?.s2c?.nextKLKey;
       if (!key || !(key as { length?: number }).length) break;
@@ -574,7 +574,7 @@ export class MoomooQuoteClient {
   /** Expiry dates (YYYY-MM-DD) with listed options for an underlying */
   async optionExpirations(code: string): Promise<string[]> {
     const t = await this.ensure();
-    const res = await t.GetOptionExpirationDate({ c2s: { owner: { market: US_MARKET, code } } });
+    const res = await this.limited('expirations', 8, () => t.GetOptionExpirationDate({ c2s: { owner: { market: US_MARKET, code } } }));
     return (res?.s2c?.dateList ?? [])
       .filter((d: any) => d.optionExpiryDateDistance == null || d.optionExpiryDateDistance >= 0)
       .map((d: any) => String(d.strikeTime))
@@ -586,7 +586,7 @@ export class MoomooQuoteClient {
     const key = `${code}|${expiry}`;
     const hit = this.chainStatic.get(key);
     if (hit && Date.now() - hit.at < 10 * 60_000) return hit.rows;
-    const res = await t.GetOptionChain({ c2s: { owner: { market: US_MARKET, code }, beginTime: expiry, endTime: expiry } });
+    const res = await this.limited('chain', 8, () => t.GetOptionChain({ c2s: { owner: { market: US_MARKET, code }, beginTime: expiry, endTime: expiry } }));
     const rows: OptionRow[] = [];
     for (const chain of res?.s2c?.optionChain ?? []) {
       for (const it of chain.option ?? []) {
@@ -599,29 +599,34 @@ export class MoomooQuoteClient {
   }
 
   /** Snapshots (last, bid, ask, volume, open interest, IV) for option contract codes, in batches */
-  // OpenD allows 60 snapshot requests per 30 seconds: stay under it by waiting (never failing the caller), and wait out a refusal
-  private snapStamps: number[] = [];
-  private async snapshotCall(t: QuoteTransport, codes: string[]): Promise<any> {
-    const WINDOW = 30_000, LIMIT = 50;
+  // OpenD limits how often some requests may be made (snapshots 60 per 30 s, option chains and expirations 10 per 30 s, history 30):
+  // stay under each limit by waiting for a free slot (never failing the caller) and wait out a refusal
+  private stamps = new Map<string, number[]>();
+  private async limited<T>(name: string, limit: number, fn: () => Promise<T>): Promise<T> {
+    const WINDOW = 30_000;
     for (let attempt = 0; ; attempt++) {
       for (;;) {
         const now = Date.now();
-        this.snapStamps = this.snapStamps.filter((x) => now - x < WINDOW);
-        if (this.snapStamps.length < LIMIT) break;
-        await new Promise((r) => setTimeout(r, this.snapStamps[0] + WINDOW - now + 50));
+        const list = (this.stamps.get(name) ?? []).filter((x) => now - x < WINDOW);
+        this.stamps.set(name, list);
+        if (list.length < limit) break;
+        await new Promise((r) => setTimeout(r, list[0] + WINDOW - now + 50));
       }
-      this.snapStamps.push(Date.now());
+      this.stamps.get(name)!.push(Date.now());
       try {
-        return await t.GetSecuritySnapshot({ c2s: { securityList: this.securities(codes) } });
+        return await fn();
       } catch (e) {
         if (/high frequency|too frequent|frequency/i.test(errText(e)) && attempt < 3) {
           // the window is full on OpenD's side: treat it as full on ours for a while
-          this.snapStamps = Array.from({ length: LIMIT }, () => Date.now());
+          this.stamps.set(name, Array.from({ length: limit }, () => Date.now()));
           continue;
         }
         throw e;
       }
     }
+  }
+  private snapshotCall(t: QuoteTransport, codes: string[]): Promise<any> {
+    return this.limited('snapshot', 50, () => t.GetSecuritySnapshot({ c2s: { securityList: this.securities(codes) } }));
   }
 
   private async snapshots(t: QuoteTransport, codes: string[]): Promise<Map<string, any>> {
@@ -773,11 +778,13 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
 
   // index codes: the first alias that returns a price is remembered for the session
   const resolved = new Map<string, string>();
+  const triedWhy = new Map<string, string>();
   const resolveCode = async (code: string): Promise<string> => {
     const aliases = INDEX_ALIASES[code];
     if (!aliases) return code;
     const known = resolved.get(code);
     if (known) return known;
+    const why: string[] = [];
     for (const alias of aliases) {
       try {
         const b = (await client.quotes([alias])).get(alias);
@@ -785,10 +792,13 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
           resolved.set(code, alias);
           return alias;
         }
-      } catch {
-        /* try the next one */
+        why.push(`${alias}: no price`);
+      } catch (e) {
+        why.push(`${alias}: ${errText(e)}`);
       }
     }
+    // OpenD did not price this index under any code we know: say exactly that (not an unrelated earlier error)
+    triedWhy.set(code, `OpenD returned no price for ${code} (tried ${why.join('; ')}). Open /api/moomoo-probe?symbol=${code.replace('.', '')} to see what it answers`);
     return code;
   };
   const codeOf = async (symbol: string): Promise<string | null> => {
@@ -840,6 +850,7 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
     }
 
     if (p === 'quote') {
+      let quoteWhy = '';
       const code = await codeOf(query.symbol ?? '');
       if (code) {
         try {
@@ -848,8 +859,9 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
           if (body && body.price !== null && body.price > 0) return { status: 200, body, cacheSeconds: 1 };
         } catch (e) {
           client.lastError = errText(e);
+          quoteWhy = errText(e);
         }
-        if (only) return unavailable(client.lastError || client.note || `no quote for ${query.symbol}`);
+        if (only) return unavailable(quoteWhy || triedWhy.get(toMoomooCode(query.symbol ?? '') ?? '') || client.note || `Moomoo returned no quote for ${query.symbol}`);
       } else if (only) {
         return unavailable(`${query.symbol} is not available from Moomoo here`);
       }
@@ -910,6 +922,7 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
     }
 
     if (p === 'options/expirations' || p === 'options') {
+      let optionsWhy = '';
       const code = await codeOf(query.symbol ?? '');
       // index options (SPX, NDX) are tried too: OpenD answers, or says why it cannot
       if (code) {
@@ -923,8 +936,9 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
           }
         } catch (e) {
           client.lastError = errText(e);
+          optionsWhy = errText(e);
         }
-        if (only || query.source === 'moomoo') return unavailable(client.lastError || client.note || `no options for ${query.symbol}`);
+        if (only || query.source === 'moomoo') return unavailable(optionsWhy || triedWhy.get(toMoomooCode(query.symbol ?? '') ?? '') || client.note || `no options for ${query.symbol}`);
       } else if (only || query.source === 'moomoo') {
         return unavailable(`options for ${query.symbol} are not available from Moomoo here`);
       }
