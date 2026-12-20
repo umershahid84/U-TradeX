@@ -49,6 +49,8 @@ const INDEX_ALIASES: Record<string, string[]> = { '.SPX': ['.SPX', '.INX', 'SPX'
 export const toMoomooCode = (symbol: string): string | null => {
   const s = symbol.trim().toUpperCase();
   if (INDEX_CODES[s]) return INDEX_CODES[s];
+  // an index typed the way Moomoo writes it (.SPX, .NDX, .DJI, .IXIC, .VIX)
+  if (/^\.[A-Z]{2,5}$/.test(s)) return s;
   return /^[A-Z]{1,5}(?:[.-][A-Z])?$/.test(s) ? s.replace('-', '.') : null;
 };
 
@@ -597,10 +599,35 @@ export class MoomooQuoteClient {
   }
 
   /** Snapshots (last, bid, ask, volume, open interest, IV) for option contract codes, in batches */
+  // OpenD allows 60 snapshot requests per 30 seconds: stay under it by waiting (never failing the caller), and wait out a refusal
+  private snapStamps: number[] = [];
+  private async snapshotCall(t: QuoteTransport, codes: string[]): Promise<any> {
+    const WINDOW = 30_000, LIMIT = 50;
+    for (let attempt = 0; ; attempt++) {
+      for (;;) {
+        const now = Date.now();
+        this.snapStamps = this.snapStamps.filter((x) => now - x < WINDOW);
+        if (this.snapStamps.length < LIMIT) break;
+        await new Promise((r) => setTimeout(r, this.snapStamps[0] + WINDOW - now + 50));
+      }
+      this.snapStamps.push(Date.now());
+      try {
+        return await t.GetSecuritySnapshot({ c2s: { securityList: this.securities(codes) } });
+      } catch (e) {
+        if (/high frequency|too frequent|frequency/i.test(errText(e)) && attempt < 3) {
+          // the window is full on OpenD's side: treat it as full on ours for a while
+          this.snapStamps = Array.from({ length: LIMIT }, () => Date.now());
+          continue;
+        }
+        throw e;
+      }
+    }
+  }
+
   private async snapshots(t: QuoteTransport, codes: string[]): Promise<Map<string, any>> {
     const out = new Map<string, any>();
     for (let i = 0; i < codes.length; i += 200) {
-      const res = await t.GetSecuritySnapshot({ c2s: { securityList: this.securities(codes.slice(i, i + 200)) } });
+      const res = await this.snapshotCall(t, codes.slice(i, i + 200));
       for (const sn of res?.s2c?.snapshotList ?? []) out.set(String(sn.basic?.security?.code), sn);
     }
     return out;
@@ -624,7 +651,7 @@ export class MoomooQuoteClient {
       if (!chunk.length || calls >= 40) return;
       calls++;
       try {
-        const res = await t.GetSecuritySnapshot({ c2s: { securityList: this.securities(chunk) } });
+        const res = await this.snapshotCall(t, chunk);
         for (const sn of res?.s2c?.snapshotList ?? []) out.set(String(sn.basic?.security?.code), sn);
       } catch (e) {
         if (chunk.length === 1) {

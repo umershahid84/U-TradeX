@@ -351,7 +351,14 @@ function App() {
   }, [account.positions, updateTpsl]);
 
   // Load chart data when symbol or timeframe changes
+  const shownSymbol = useRef(symbol);
   useEffect(() => {
+    // another symbol: never leave the previous symbol's candles and price on screen under the new name
+    if (shownSymbol.current !== symbol) {
+      shownSymbol.current = symbol;
+      setChartData([]);
+      setCurrentPrice(0);
+    }
     const loadData = async () => {
       setConnectionStatus('connecting');
       setDataError('');
@@ -402,6 +409,8 @@ function App() {
         }
       } catch (error) {
         console.error('Error loading data:', error);
+        setChartData([]);
+        setChartSource('');
         setDataError(error instanceof Error ? error.message : String(error));
         setConnectionStatus('disconnected');
       }

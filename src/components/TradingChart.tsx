@@ -884,7 +884,12 @@ export const TradingChart: React.FC<TradingChartProps> = ({
   }, [chartStyle]);
 
   useEffect(() => {
-    if (!candleSeriesRef.current || !data.length) return;
+    if (!candleSeriesRef.current) return;
+    // no candles (another symbol is loading, or it failed): clear the chart instead of leaving the previous symbol's candles
+    if (!data.length) {
+      candleSeriesRef.current.setData([]);
+      return;
+    }
 
     // Convert data to lightweight-charts format
     const style = chartStyleRef.current;
