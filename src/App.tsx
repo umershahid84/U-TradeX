@@ -417,8 +417,15 @@ function App() {
         console.error('Error loading data:', error);
         setChartData([]);
         setChartSource('');
-        setDataError(error instanceof Error ? error.message : String(error));
-        setConnectionStatus('disconnected');
+        const msg = error instanceof Error ? error.message : String(error);
+        // an index has no candles from Moomoo but can still have a price (implied from its options): say so, the price feed decides the status
+        if (/US index/.test(msg)) {
+          setRangeNote(msg.replace(/^Moomoo:\s*/, ''));
+          setDataError('');
+        } else {
+          setDataError(msg);
+          setConnectionStatus('disconnected');
+        }
       }
     };
 

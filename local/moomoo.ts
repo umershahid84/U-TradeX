@@ -875,12 +875,16 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
 
   // index codes: the first alias that returns a price is remembered for the session
   const resolved = new Map<string, string>();
+  const indexNoPrice = new Map<string, number>();
   const triedWhy = new Map<string, string>();
   const resolveCode = async (code: string): Promise<string> => {
     const aliases = INDEX_ALIASES[code];
     if (!aliases) return code;
     const known = resolved.get(code);
     if (known) return known;
+    // an index OpenD would not price a moment ago is not asked about again for five minutes (every attempt costs several requests)
+    const failedAt = indexNoPrice.get(code);
+    if (failedAt && Date.now() - failedAt < 5 * 60_000) return code;
     const why: string[] = [];
     // first ask OpenD which index codes it has and use the one it lists
     try {
@@ -911,6 +915,7 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
       }
     }
     // OpenD did not price this index under any code we know: say exactly that (not an unrelated earlier error)
+    indexNoPrice.set(code, Date.now());
     triedWhy.set(code, `OpenD returned no price for ${code} (${why.join('; ')}${client.note ? `; OpenD said: ${client.note}` : ''}). Open /api/moomoo-probe?symbol=${code.replace('.', '')} to see what it answers`);
     return code;
   };
@@ -1008,13 +1013,17 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
       let quoteWhy = '';
       const code = await codeOf(query.symbol ?? '');
       if (code) {
-        try {
-          const b = (await client.quotes([code])).get(code);
-          const body = b && toQuoteBody(query.symbol!.trim(), b, query.prepost === 'true');
-          if (body && body.price !== null && body.price > 0) return { status: 200, body, cacheSeconds: 1 };
-        } catch (e) {
-          client.lastError = errText(e);
-          quoteWhy = errText(e);
+        const skip = code.startsWith('.') && Date.now() - (indexNoPrice.get(code) ?? 0) < 5 * 60_000;
+        if (!skip) {
+          try {
+            const b = (await client.quotes([code])).get(code);
+            const body = b && toQuoteBody(query.symbol!.trim(), b, query.prepost === 'true');
+            if (body && body.price !== null && body.price > 0) return { status: 200, body, cacheSeconds: 1 };
+          } catch (e) {
+            client.lastError = errText(e);
+            quoteWhy = errText(e);
+          }
+          if (code.startsWith('.')) indexNoPrice.set(code, Date.now());
         }
         // an index OpenD will not price: use the level its options imply (labelled as such)
         if (code.startsWith('.')) {
