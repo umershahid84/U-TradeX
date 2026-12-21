@@ -23,7 +23,7 @@ export interface GatekeeperData {
   members: Member[];
   /** The option chains behind the numbers, by expiry (for the strike chart) */
   chains: Record<string, OptionChain>;
-  source: 'moomoo' | 'yahoo' | '';
+  source: 'moomoo' | 'yahoo' | 'schwab' | '';
   updatedAt: number;
 }
 

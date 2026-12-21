@@ -4,11 +4,12 @@ import { MoomooQuoteClient, withMoomoo, type MoomooConfig } from './local/moomoo
 import { createPoliticiansRoute } from './local/politicians'
 import { handleStream } from './local/stream'
 import { visitorLog } from './local/visitors'
+import { SchwabClient, withSchwab, handleSchwabAdmin } from './local/schwab'
 
 // Serves /api/* locally with the same handlers Vercel runs in production (api/_lib/market.ts).
 // With MOOMOO_ENABLED=true in .env.local, live quotes come from your Moomoo account through the OpenD
 // gateway on this computer (read-only; see local/moomoo.ts) and Yahoo covers everything else.
-const marketApi = (moomoo: { client: MoomooQuoteClient; cfg: MoomooConfig } | null, politicians: ReturnType<typeof createPoliticiansRoute>): Plugin => ({
+const marketApi = (moomoo: { client: MoomooQuoteClient; cfg: MoomooConfig } | null, politicians: ReturnType<typeof createPoliticiansRoute>, schwab: SchwabClient): Plugin => ({
   name: 'market-api',
   configureServer(server) {
     server.middlewares.use('/api', async (req, res) => {
@@ -25,6 +26,16 @@ const marketApi = (moomoo: { client: MoomooQuoteClient; cfg: MoomooConfig } | nu
         await handleStream(moomoo.client, req, res, query)
         return
       }
+      // local-only: the Schwab setup screen (app key, login); the secret never leaves this computer
+      if (url.pathname.startsWith('/schwab/')) {
+        const chunks: Buffer[] = []
+        for await (const c of req) chunks.push(c as Buffer)
+        const r = await handleSchwabAdmin(schwab, url.pathname.slice(8), req.method ?? 'GET', Buffer.concat(chunks).toString('utf8'), req.headers, req.socket.remoteAddress)
+        res.statusCode = r.status
+        res.setHeader('Content-Type', 'application/json')
+        res.end(JSON.stringify(r.body))
+        return
+      }
       // local-only: politicians' trades (Alpha Vantage key and disk cache stay on this computer)
       if (url.pathname === '/politicians' || url.pathname === '/politicians/list') {
         const r = await politicians(url.pathname, query)
@@ -34,7 +45,8 @@ const marketApi = (moomoo: { client: MoomooQuoteClient; cfg: MoomooConfig } | nu
         return
       }
       const { route } = await server.ssrLoadModule('/api/_lib/market.ts')
-      const handler = moomoo ? withMoomoo(route, moomoo.client, moomoo.cfg) : route
+      // index prices, candles and option chains come from Schwab when it is connected (Moomoo / Yahoo handle the rest)
+      const handler = withSchwab(moomoo ? withMoomoo(route, moomoo.client, moomoo.cfg) : route, schwab)
       const result = await handler(url.pathname, query)
       res.statusCode = result.status
       res.setHeader('Content-Type', 'application/json')
@@ -62,7 +74,7 @@ export default defineConfig(({ mode }) => {
   }
   return {
     // MY_PUBLIC_IP (optional, comma separated, in .env.local) marks your own address when you open the tunnel link yourself
-    plugins: [visitorLog({ myIps: (env.MY_PUBLIC_IP || '').split(',') }), react(), marketApi(moomoo, createPoliticiansRoute(env.ALPHAVANTAGE_API_KEY || undefined, '.cache'))],
+    plugins: [visitorLog({ myIps: (env.MY_PUBLIC_IP || '').split(',') }), react(), marketApi(moomoo, createPoliticiansRoute(env.ALPHAVANTAGE_API_KEY || undefined, '.cache'), new SchwabClient())],
     server: {
       port: 3000,
       open: true

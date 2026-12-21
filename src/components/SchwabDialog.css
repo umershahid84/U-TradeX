@@ -1,0 +1,31 @@
+.sch-btn { display: inline-flex; align-items: center; gap: 6px; }
+.sch-dot { width: 8px; height: 8px; border-radius: 50%; background: #6a6e90; }
+.sch-btn.ok .sch-dot { background: #26a69a; }
+.sch-btn.warn .sch-dot { background: #ff9800; }
+.sch-back { position: fixed; inset: 0; z-index: 200; background: rgba(5, 7, 20, .7); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.sch-dialog { width: min(560px, 100%); max-height: 92vh; overflow: auto; background: #151936; border: 1px solid #3a3e6f; border-radius: 10px; padding: 16px 18px; color: #d8dbf0; font-size: 13px; }
+.sch-head { display: flex; justify-content: space-between; align-items: center; }
+.sch-head h3 { margin: 0; font-size: 16px; }
+.sch-x { background: none; border: none; color: #8a8fb5; font-size: 22px; cursor: pointer; }
+.sch-lead, .sch-help { color: #9a9fc5; font-size: 12px; line-height: 1.45; }
+.sch-dialog h4 { margin: 14px 0 4px; font-size: 13px; }
+.sch-dialog h4 small { color: #26a69a; font-weight: 400; }
+.sch-status { padding: 8px 10px; border-radius: 6px; background: #1d2247; border: 1px solid #2a2e4f; font-size: 12px; }
+.sch-status.ok { border-color: #26a69a; }
+.sch-status.warn { border-color: #ff9800; }
+.sch-err { color: #ef5350; margin-top: 4px; }
+.sch-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+.sch-grid label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: #9a9fc5; }
+.sch-grid .wide { grid-column: 1 / -1; }
+.sch-dialog input, .sch-dialog textarea { background: #0d1030; border: 1px solid #2a2e4f; border-radius: 5px; color: #fff; padding: 7px 8px; font-size: 12.5px; width: 100%; box-sizing: border-box; font-family: inherit; }
+.sch-steps { margin: 4px 0 6px; padding-left: 18px; line-height: 1.6; }
+.sch-steps a { color: #6ea0ff; }
+.sch-dim { color: #6a6e90; }
+.sch-row { display: flex; gap: 8px; margin-top: 8px; }
+.sch-primary { padding: 7px 14px; background: #2962ff; border: none; border-radius: 6px; color: #fff; font-weight: 600; cursor: pointer; }
+.sch-primary:disabled { opacity: .45; cursor: default; }
+.sch-ghost { padding: 7px 14px; background: transparent; border: 1px solid #3a3e6f; border-radius: 6px; color: #c0c4e0; cursor: pointer; }
+.sch-msg { margin-top: 10px; padding: 7px 10px; border-radius: 6px; font-size: 12px; }
+.sch-msg.ok { background: rgba(38, 166, 154, .15); color: #4fd1c5; }
+.sch-msg.bad { background: rgba(239, 83, 80, .15); color: #ff8a80; }
+@media (max-width: 600px) { .sch-grid { grid-template-columns: 1fr; } }

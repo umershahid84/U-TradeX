@@ -140,7 +140,7 @@ export const Gatekeeper: React.FC<{ activeSymbol?: string }> = ({ activeSymbol }
           </div>}
 
           <p className="gk-foot">
-            Rechecked every 30 seconds and on every refresh ({new Date(d.updatedAt).toLocaleTimeString()}), not a forecast. Built from open interest and {book?.gammaSource === 'moomoo' ? "Moomoo's own gamma for each contract" : 'gamma estimated from implied volatility'}, assuming dealers are long the calls and short the puts customers hold. The hold rates are a rule of thumb, not measured here. Data: {d.source === 'moomoo' ? 'Moomoo' : d.source === 'yahoo' ? 'Yahoo (delayed)' : '—'}.
+            Rechecked every 30 seconds and on every refresh ({new Date(d.updatedAt).toLocaleTimeString()}), not a forecast. Built from open interest and {book?.gammaSource === 'moomoo' ? "Moomoo's own gamma for each contract" : 'gamma estimated from implied volatility'}, assuming dealers are long the calls and short the puts customers hold. The hold rates are a rule of thumb, not measured here. Data: {d.source === 'moomoo' ? 'Moomoo' : d.source === 'schwab' ? 'Schwab' : d.source === 'yahoo' ? 'Yahoo (delayed)' : '—'}.
           </p>
         </>
       )}

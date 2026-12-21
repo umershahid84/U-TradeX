@@ -1,0 +1,359 @@
+// Charles Schwab market data (read-only) for the indices OpenD will not price (SPX, NDX, DJI, ...).
+// Your app key, secret and login tokens stay in data/schwab.json on this computer (git-ignored) and are never sent to the browser.
+// Schwab's login ("refresh token") lapses after a few days; the Schwab screen in the app shows the days left and reconnects in a minute.
+import fs from 'node:fs';
+import path from 'node:path';
+
+type Query = Record<string, string | undefined>;
+interface ApiResult { status: number; body: unknown; cacheSeconds?: number }
+type RouteFn = (path: string, query: Query) => Promise<ApiResult>;
+interface Bar { time: number; open: number; high: number; low: number; close: number; volume: number }
+
+/** Schwab's symbols for the indices the app knows under Yahoo-style names */
+const SCHWAB_INDEX: Record<string, string> = {
+  '^GSPC': '$SPX', '^SPX': '$SPX', SPX: '$SPX',
+  '^NDX': '$NDX', NDX: '$NDX',
+  '^DJI': '$DJI', DJI: '$DJI',
+  '^IXIC': '$COMPX', IXIC: '$COMPX', COMPX: '$COMPX',
+  '^RUT': '$RUT', RUT: '$RUT',
+  '^VIX': '$VIX', VIX: '$VIX',
+  '^XSP': '$XSP', XSP: '$XSP',
+};
+export const schwabSymbol = (s: string | undefined): string | null => SCHWAB_INDEX[(s ?? '').trim().toUpperCase()] ?? null;
+
+/** Days Schwab keeps a login alive (the app shows the countdown; a rejected token also marks it expired) */
+const REFRESH_DAYS = 7;
+const API = 'https://api.schwabapi.com';
+
+interface Stored {
+  appKey?: string;
+  appSecret?: string;
+  callback?: string;
+  access?: string;
+  accessExp?: number;
+  refresh?: string;
+  refreshIssued?: number;
+  expired?: boolean;
+}
+
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+export class SchwabClient {
+  private s: Stored = {};
+  lastError = '';
+  constructor(private file = path.join(process.cwd(), 'data', 'schwab.json'), private fetcher: typeof fetch = fetch) {
+    try {
+      this.s = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+    } catch {
+      this.s = {};
+    }
+  }
+
+  private persist() {
+    fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    fs.writeFileSync(this.file, JSON.stringify(this.s, null, 2), { mode: 0o600 });
+  }
+
+  get configured() {
+    return !!(this.s.appKey && this.s.appSecret);
+  }
+  get connected() {
+    return this.configured && !!this.s.refresh && !this.s.expired && this.refreshLeftMs() > 0;
+  }
+  private refreshLeftMs() {
+    return this.s.refreshIssued ? this.s.refreshIssued + REFRESH_DAYS * 86_400_000 - Date.now() : 0;
+  }
+
+  /** What the screen shows: never the secret or the tokens */
+  status() {
+    const left = this.refreshLeftMs();
+    return {
+      configured: this.configured,
+      connected: this.connected,
+      appKeyHint: this.s.appKey ? `${this.s.appKey.slice(0, 4)}…${this.s.appKey.slice(-3)}` : null,
+      callback: this.s.callback ?? 'https://127.0.0.1',
+      loginExpiresAt: this.s.refreshIssued ? this.s.refreshIssued + REFRESH_DAYS * 86_400_000 : null,
+      daysLeft: this.s.refresh ? Math.max(0, Math.round((left / 86_400_000) * 10) / 10) : null,
+      expired: !!this.s.refresh && (!!this.s.expired || left <= 0),
+      lastError: this.lastError || null,
+    };
+  }
+
+  save(appKey: string, appSecret: string, callback: string) {
+    // an empty key or secret keeps the saved one (the screen never shows them back)
+    const key = appKey.trim() || this.s.appKey || '', secret = appSecret.trim();
+    if (!key) throw new Error('Enter the app key');
+    if (!secret && !this.s.appSecret) throw new Error('Enter the app secret');
+    const changed = key !== this.s.appKey || (secret && secret !== this.s.appSecret);
+    this.s = { ...(changed ? {} : this.s), appKey: key, appSecret: secret || this.s.appSecret, callback: (callback.trim() || 'https://127.0.0.1').replace(/\/+$/, '') };
+    this.lastError = '';
+    this.persist();
+  }
+
+  disconnect() {
+    const { appKey, appSecret, callback } = this.s;
+    this.s = { appKey, appSecret, callback };
+    this.persist();
+  }
+
+  authUrl(): string {
+    if (!this.configured) throw new Error('Save the app key and secret first');
+    return `${API}/v1/oauth/authorize?client_id=${encodeURIComponent(this.s.appKey!)}&redirect_uri=${encodeURIComponent(this.s.callback ?? 'https://127.0.0.1')}`;
+  }
+
+  private async tokenCall(form: Record<string, string>) {
+    const basic = Buffer.from(`${this.s.appKey}:${this.s.appSecret}`).toString('base64');
+    const r = await this.fetcher(`${API}/v1/oauth/token`, {
+      method: 'POST',
+      headers: { Authorization: `Basic ${basic}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(form).toString(),
+    });
+    const text = await r.text();
+    let j: any = {};
+    try { j = JSON.parse(text); } catch { /* not JSON */ }
+    if (!r.ok || !j.access_token) throw new Error(`Schwab login refused (${r.status}): ${j.error_description || j.error || text.slice(0, 160)}`);
+    return j;
+  }
+
+  /** The page Schwab sends you to after you log in has `code=...` in its address: paste that address (or just the code) */
+  async connect(pasted: string) {
+    if (!this.configured) throw new Error('Save the app key and secret first');
+    let code = pasted.trim();
+    const m = /[?&]code=([^&\s]+)/.exec(code);
+    if (m) code = m[1];
+    code = decodeURIComponent(code);
+    if (!code) throw new Error('Paste the address the browser ended on after you logged in to Schwab');
+    try {
+      const j = await this.tokenCall({ grant_type: 'authorization_code', code, redirect_uri: this.s.callback ?? 'https://127.0.0.1' });
+      this.s.access = j.access_token;
+      this.s.accessExp = Date.now() + (Number(j.expires_in) || 1800) * 1000 - 60_000;
+      this.s.refresh = j.refresh_token;
+      this.s.refreshIssued = Date.now();
+      this.s.expired = false;
+      this.lastError = '';
+      this.persist();
+    } catch (e) {
+      this.lastError = errText(e);
+      throw e;
+    }
+  }
+
+  private async accessToken(): Promise<string> {
+    if (!this.connected) throw new Error(this.s.refresh ? 'Schwab login expired: reconnect it on the Schwab screen' : 'Schwab is not connected');
+    if (this.s.access && (this.s.accessExp ?? 0) > Date.now()) return this.s.access;
+    try {
+      const j = await this.tokenCall({ grant_type: 'refresh_token', refresh_token: this.s.refresh! });
+      this.s.access = j.access_token;
+      this.s.accessExp = Date.now() + (Number(j.expires_in) || 1800) * 1000 - 60_000;
+      if (j.refresh_token && j.refresh_token !== this.s.refresh) {
+        this.s.refresh = j.refresh_token;
+        this.s.refreshIssued = Date.now();
+      }
+      this.persist();
+      return this.s.access!;
+    } catch (e) {
+      // Schwab refused the stored login: it has lapsed
+      if (/invalid_grant|unauthorized|refresh_token/i.test(errText(e))) {
+        this.s.expired = true;
+        this.persist();
+      }
+      this.lastError = errText(e);
+      throw e;
+    }
+  }
+
+  async get(pathname: string, params: Record<string, string | number | boolean | undefined> = {}): Promise<any> {
+    const token = await this.accessToken();
+    const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)])).toString();
+    const r = await this.fetcher(`${API}/marketdata/v1${pathname}${qs ? `?${qs}` : ''}`, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
+    if (r.status === 401) {
+      this.s.accessExp = 0;
+      throw new Error('Schwab refused the request (401): reconnect on the Schwab screen');
+    }
+    if (!r.ok) throw new Error(`Schwab answered ${r.status}: ${(await r.text()).slice(0, 160)}`);
+    return r.json();
+  }
+}
+
+// ---- data routes ----------------------------------------------------------------------------------------------------------------
+
+const n = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+export const toSchwabQuoteBody = (symbol: string, q: any, now = Date.now()) => {
+  const quote = q?.quote ?? {};
+  const price = n(quote.lastPrice) ?? n(quote.mark) ?? n(quote.closePrice);
+  if (!price || price <= 0) return null;
+  const prev = n(quote.closePrice);
+  return {
+    symbol,
+    price,
+    marketState: 'REGULAR',
+    timestamp: n(quote.quoteTime) ?? now,
+    source: 'schwab' as const,
+    regularPrice: price,
+    regularChange: n(quote.netChange) ?? (prev ? price - prev : null),
+    regularChangePercent: n(quote.netPercentChange) ?? (prev ? ((price - prev) / prev) * 100 : null),
+    previousClose: prev,
+    preMarketPrice: null, preMarketChange: null, preMarketChangePercent: null,
+    postMarketPrice: null, postMarketChange: null, postMarketChangePercent: null,
+  };
+};
+
+const FREQ: Record<string, { type: 'minute' | 'daily' | 'weekly' | 'monthly'; freq: number; ms: number; agg?: number }> = {
+  '1m': { type: 'minute', freq: 1, ms: 60_000 },
+  '2m': { type: 'minute', freq: 1, ms: 60_000, agg: 120_000 },
+  '5m': { type: 'minute', freq: 5, ms: 300_000 },
+  '10m': { type: 'minute', freq: 10, ms: 600_000 },
+  '15m': { type: 'minute', freq: 15, ms: 900_000 },
+  '30m': { type: 'minute', freq: 30, ms: 1_800_000 },
+  '1h': { type: 'minute', freq: 30, ms: 1_800_000, agg: 3_600_000 },
+  '60m': { type: 'minute', freq: 30, ms: 1_800_000, agg: 3_600_000 },
+  '4h': { type: 'minute', freq: 30, ms: 1_800_000, agg: 14_400_000 },
+  '1d': { type: 'daily', freq: 1, ms: 86_400_000 },
+  '1wk': { type: 'weekly', freq: 1, ms: 7 * 86_400_000 },
+  '1mo': { type: 'monthly', freq: 1, ms: 30 * 86_400_000 },
+};
+
+const rangeDays = (range: string, now: number): number => {
+  const d: Record<string, number> = { '1d': 5, '5d': 9, '1mo': 31, '3mo': 93, '6mo': 184, '1y': 367, '2y': 732, '5y': 1828, '10y': 3654, max: 7300 };
+  if (range === 'ytd') return Math.ceil((now - Date.UTC(new Date(now).getUTCFullYear(), 0, 1)) / 86_400_000) + 1;
+  return d[range] ?? 31;
+};
+
+const aggregate = (bars: Bar[], ms: number): Bar[] => {
+  const out: Bar[] = [];
+  for (const b of bars) {
+    const t = Math.floor(b.time / ms) * ms;
+    const last = out[out.length - 1];
+    if (last && last.time === t) {
+      last.high = Math.max(last.high, b.high);
+      last.low = Math.min(last.low, b.low);
+      last.close = b.close;
+      last.volume += b.volume;
+    } else out.push({ ...b, time: t });
+  }
+  return out;
+};
+
+const etDay = (ms: number) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+
+export const schwabCandles = async (client: SchwabClient, sym: string, interval: string, range: string, prepost: boolean, now = Date.now()): Promise<Bar[]> => {
+  const spec = FREQ[interval];
+  if (!spec) throw new Error(`Schwab has no ${interval} candles`);
+  const j = await client.get('/pricehistory', {
+    symbol: sym,
+    frequencyType: spec.type,
+    frequency: spec.freq,
+    startDate: now - rangeDays(range, now) * 86_400_000,
+    endDate: now,
+    needExtendedHoursData: prepost && spec.type === 'minute',
+  });
+  let bars: Bar[] = (j?.candles ?? [])
+    .filter((c: any) => n(c.open) !== null && n(c.close) !== null && n(c.datetime) !== null)
+    .map((c: any) => ({ time: c.datetime, open: c.open, high: c.high, low: c.low, close: c.close, volume: n(c.volume) ?? 0 }));
+  if (spec.agg) bars = aggregate(bars, spec.agg);
+  // "1d" is the latest trading day, not five days of minutes
+  if (range === '1d' && spec.type === 'minute' && bars.length) {
+    const day = etDay(bars[bars.length - 1].time);
+    bars = bars.filter((b) => etDay(b.time) === day);
+  }
+  return bars;
+};
+
+const toChainRows = (map: any, spot: number, call: boolean, expiry: string) => {
+  const rows: any[] = [];
+  for (const [key, strikes] of Object.entries<any>(map ?? {})) {
+    if (!key.startsWith(expiry)) continue;
+    for (const [k, list] of Object.entries<any>(strikes)) {
+      const c = list?.[0];
+      if (!c) continue;
+      const strike = Number(k);
+      rows.push({
+        strike,
+        lastPrice: n(c.last) ?? 0,
+        bid: n(c.bid) ?? 0,
+        ask: n(c.ask) ?? 0,
+        volume: n(c.totalVolume) ?? 0,
+        openInterest: n(c.openInterest) ?? 0,
+        impliedVolatility: (n(c.volatility) ?? 0) / 100, // Schwab reports percent
+        delta: n(c.delta) ?? undefined,
+        gamma: n(c.gamma) ?? undefined,
+        vega: n(c.vega) ?? undefined,
+        inTheMoney: spot ? (call ? spot > strike : spot < strike) : !!c.inTheMoney,
+      });
+    }
+  }
+  return rows.sort((a, b) => a.strike - b.strike);
+};
+
+/** Answers index quotes, candles and option chains from Schwab when it is connected; everything else (and any Schwab failure) falls through */
+export function withSchwab(route: RouteFn, client: SchwabClient): RouteFn {
+  const body = (error: string): ApiResult => ({ status: 503, body: { error } });
+  return async (p, query) => {
+    const name = p.replace(/^\/+|\/+$/g, '');
+    const sym = schwabSymbol(query.symbol);
+    if (!sym || !client.connected) return route(p, query);
+    try {
+      if (name === 'quote') {
+        const j = await client.get('/quotes', { symbols: sym, fields: 'quote' });
+        const b = toSchwabQuoteBody(query.symbol!.trim(), j?.[sym]);
+        if (b) return { status: 200, body: b, cacheSeconds: 1 };
+        client.lastError = `Schwab returned no price for ${sym}`;
+      } else if (name === 'chart') {
+        const bars = await schwabCandles(client, sym, query.interval ?? '5m', query.range ?? '1d', query.prepost === 'true');
+        if (bars.length) return { status: 200, body: { symbol: query.symbol, bars, source: 'schwab' }, cacheSeconds: 1 };
+        client.lastError = `Schwab returned no candles for ${sym}`;
+      }
+    } catch (e) {
+      client.lastError = errText(e);
+      console.warn(`[schwab] ${name} ${query.symbol}: ${client.lastError}`);
+      return body(`Schwab: ${client.lastError}`);
+    }
+    // options: Moomoo first (it serves index chains), Schwab when Moomoo cannot
+    if (name === 'options' || name === 'options/expirations') {
+      const first = await route(p, query);
+      if (first.status === 200) return first;
+      try {
+        const ex = await client.get('/expirationchain', { symbol: sym });
+        const dates: string[] = (ex?.expirationList ?? []).map((x: any) => String(x.expirationDate)).filter(Boolean).sort();
+        if (name === 'options/expirations') return { status: 200, body: { expirations: dates, source: 'schwab' }, cacheSeconds: 60 };
+        const expiry = query.date && dates.includes(query.date.slice(0, 10)) ? query.date.slice(0, 10) : dates.find((d) => d >= etDay(Date.now())) ?? dates[0];
+        if (!expiry) return first;
+        const j = await client.get('/chains', { symbol: sym, contractType: 'ALL', strikeCount: 80, fromDate: expiry, toDate: expiry, includeUnderlyingQuote: true });
+        const spot = n(j?.underlyingPrice) ?? n(j?.underlying?.last) ?? 0;
+        return { status: 200, body: { chains: [{ expirationDate: expiry, calls: toChainRows(j?.callExpDateMap, spot, true, expiry), puts: toChainRows(j?.putExpDateMap, spot, false, expiry), spot: spot || undefined }], source: 'schwab' }, cacheSeconds: 4 };
+      } catch (e) {
+        client.lastError = errText(e);
+        return first;
+      }
+    }
+    return route(p, query);
+  };
+}
+
+/** /api/schwab/* : the setup screen. Local-only: refused when the request came through a tunnel (forwarded header) or from another computer */
+export async function handleSchwabAdmin(client: SchwabClient, sub: string, method: string, bodyText: string, headers: Record<string, any>, remote: string | undefined): Promise<ApiResult> {
+  const local = /^(::1|127\.0\.0\.1|::ffff:127\.0\.0\.1)$/.test(remote ?? '') && !headers['x-forwarded-for'] && !headers['cf-connecting-ip'];
+  if (!local) return { status: 403, body: { error: 'The Schwab setup screen only works on the computer running the app' } };
+  try {
+    if (sub === 'status') return { status: 200, body: client.status() };
+    if (method !== 'POST') return { status: 405, body: { error: 'POST only' } };
+    const data = bodyText ? JSON.parse(bodyText) : {};
+    if (sub === 'config') {
+      client.save(String(data.appKey ?? ''), String(data.appSecret ?? ''), String(data.callback ?? ''));
+      return { status: 200, body: { ...client.status(), authUrl: client.authUrl() } };
+    }
+    if (sub === 'authurl') return { status: 200, body: { authUrl: client.authUrl() } };
+    if (sub === 'connect') {
+      await client.connect(String(data.pasted ?? ''));
+      return { status: 200, body: client.status() };
+    }
+    if (sub === 'disconnect') {
+      client.disconnect();
+      return { status: 200, body: client.status() };
+    }
+    return { status: 404, body: { error: 'Unknown Schwab endpoint' } };
+  } catch (e) {
+    return { status: 400, body: { error: errText(e) } };
+  }
+}

@@ -23,6 +23,7 @@ import { Gatekeeper } from './components/Gatekeeper';
 import { AirGapDashboard } from './components/AirGapDashboard';
 import { Workspace } from './components/Workspace';
 import { LayoutMenu } from './components/LayoutMenu';
+import { SchwabButton } from './components/SchwabDialog';
 import { LeftNav } from './components/LeftNav';
 import type { ChartUiCommand, ChartUiState } from './components/TradingChart';
 import type { Rects } from './utils/gridLayout';
@@ -950,17 +951,17 @@ function App() {
                 <div className={`connection-status ${connectionStatus}`}>
                   <span className="status-dot"></span>
                   <span className="status-text">
-                    {connectionStatus === 'connected' ? `Live${quoteDetails?.source ? ` · ${quoteDetails.source === 'moomoo' ? 'Moomoo' : quoteDetails.source === 'moomoo-implied' ? 'Moomoo, implied from options' : 'Yahoo'}` : ''}` :
+                    {connectionStatus === 'connected' ? `Live${quoteDetails?.source ? ` · ${quoteDetails.source === 'moomoo' ? 'Moomoo' : quoteDetails.source === 'moomoo-implied' ? 'Moomoo, implied from options' : quoteDetails.source === 'schwab' ? 'Schwab' : 'Yahoo'}` : ''}` :
                      connectionStatus === 'connecting' ? 'Connecting...' :
                      `Disconnected${dataError ? ` - ${dataError}` : ''}`}
                   </span>
                 </div>
                 {chartSource && (
                   <div
-                    className={`data-source ${chartSource.includes('moomoo') || chartSource === 'live price' ? 'moomoo' : 'yahoo'}`}
-                    title={chartSource === 'live price' ? 'Second candles are built in the app from the live price feed, starting when you opened this timeframe' : chartSource === 'moomoo' ? 'Candles come from your Moomoo OpenD' : chartSource === 'moomoo+yahoo' ? 'Newest candles from Moomoo, older history from Yahoo' : 'Candles come from Yahoo Finance (delayed)'}
+                    className={`data-source ${chartSource.includes('moomoo') || chartSource === 'schwab' || chartSource === 'live price' ? 'moomoo' : 'yahoo'}`}
+                    title={chartSource === 'live price' ? 'Second candles are built in the app from the live price feed, starting when you opened this timeframe' : chartSource === 'schwab' ? 'Index candles come from Schwab' : chartSource === 'moomoo' ? 'Candles come from your Moomoo OpenD' : chartSource === 'moomoo+yahoo' ? 'Newest candles from Moomoo, older history from Yahoo' : 'Candles come from Yahoo Finance (delayed)'}
                   >
-                    Candles: {chartSource === 'moomoo' ? 'Moomoo' : chartSource === 'moomoo+yahoo' ? 'Moomoo + Yahoo history' : chartSource === 'live price' ? 'built from the live price' : 'Yahoo (delayed)'}
+                    Candles: {chartSource === 'schwab' ? 'Schwab' : chartSource === 'moomoo' ? 'Moomoo' : chartSource === 'moomoo+yahoo' ? 'Moomoo + Yahoo history' : chartSource === 'live price' ? 'built from the live price' : 'Yahoo (delayed)'}
                   </div>
                 )}
               </div>
@@ -1043,6 +1044,7 @@ function App() {
         <div className="navbar-widgets">
           <FearGreedChip market={marketFearGreed} onClick={openSentiment} />
           <PortfolioBar account={account} onReset={resetAccount} />
+          <SchwabButton />
           {!isMobile && <LayoutMenu preset={wsPreset} onPreset={setWsPreset} locked={wsLocked} onLock={setWsLocked} onReset={() => setWsReset((n) => n + 1)} />}
         </div>
       </Navbar>

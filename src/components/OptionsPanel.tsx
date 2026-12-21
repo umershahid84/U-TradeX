@@ -60,7 +60,7 @@ export const OptionsPanel: React.FC<OptionsPanelProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   // where the prices come from, and when the contracts on screen were last refreshed
-  const [source, setSource] = useState<'moomoo' | 'yahoo' | ''>('');
+  const [source, setSource] = useState<'moomoo' | 'yahoo' | 'schwab' | ''>('');
   const [updatedAt, setUpdatedAt] = useState(0);
 
   const marketData = RealMarketDataService.getInstance();
@@ -383,7 +383,7 @@ export const OptionsPanel: React.FC<OptionsPanelProps> = ({
           <div className={`options-source ${source === 'moomoo' ? 'live' : ''}`}>
             {source === 'moomoo'
               ? `Prices: Moomoo, ${streaming ? 'live stream' : 'live'}${updatedAt ? ` · updated ${new Date(updatedAt).toLocaleTimeString()}` : ''}`
-              : 'Prices: Yahoo (delayed, can be minutes behind)'}
+              : source === 'schwab' ? 'Prices: Schwab' : 'Prices: Yahoo (delayed, can be minutes behind)'}
           </div>
         )}
 

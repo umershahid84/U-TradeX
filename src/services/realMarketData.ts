@@ -38,7 +38,7 @@ export interface QuoteDetails {
   overnightChange?: number | null;
   overnightChangePercent?: number | null;
   /** Where the quote came from */
-  source?: 'moomoo' | 'yahoo' | 'moomoo-implied';
+  source?: 'moomoo' | 'yahoo' | 'moomoo-implied' | 'schwab';
 }
 
 export interface WatchQuote {
@@ -244,7 +244,7 @@ export class RealMarketDataService {
   }
 
   /** Where the last options chain came from */
-  lastOptionsSource: 'moomoo' | 'yahoo' | '' = '';
+  lastOptionsSource: 'moomoo' | 'yahoo' | 'schwab' | '' = '';
   lastChartSource: string = '';
 
   // Fetch real options chain data
@@ -255,7 +255,7 @@ export class RealMarketDataService {
     if (moomooOnly) params.source = 'moomoo';
     // the server may have to wait for OpenD's request limits (10 option chains per 30 seconds): allow for that
     const data = await this.apiGet<{ chains: OptionChain[]; source?: string }>('options', params, 60000, true);
-    this.lastOptionsSource = data.source === 'moomoo' ? 'moomoo' : 'yahoo';
+    this.lastOptionsSource = data.source === 'moomoo' ? 'moomoo' : data.source === 'schwab' ? 'schwab' : 'yahoo';
     return data.chains ?? [];
   }
 
