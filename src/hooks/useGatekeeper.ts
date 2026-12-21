@@ -117,8 +117,10 @@ export function useGatekeeper(symbol: GkSymbol) {
             const ds = await svc.getOptionExpirations(m.fetch, true);
             const two = pickExpiries(ds, now).near.slice(0, 2);
             const cs = (await Promise.all(two.map((d) => svc.fetchOptionsChain(m.fetch, d, true).catch(() => [])))).map((r) => r[0]).filter(Boolean);
-            const px = m.symbol === 'SPX' ? await svc.fetchChartData('^GSPC', '5m', '1d', false, false, true) : await svc.fetchChartData(m.fetch, '5m', '1d', false, false, true);
-            const sp = px[px.length - 1].close;
+            // the index may have no candles from OpenD: the level the option chain implies is used then
+            const px = await svc.fetchChartData(m.symbol === 'SPX' ? '^GSPC' : m.fetch, '5m', '1d', false, false, true).catch(() => []);
+            const sp = px.length ? px[px.length - 1].close : cs[0]?.spot ?? 0;
+            if (!(sp > 0)) throw new Error('no level');
             const b = buildBook(cs, sp, now);
             members.current[m.symbol] = { symbol: m.symbol, regime: b ? (b.net >= 0 ? 'positive' : 'negative') : null, net: b?.net ?? null, spot: sp, zeroGamma: b?.zeroGamma ?? null };
           } catch {

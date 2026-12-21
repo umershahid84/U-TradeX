@@ -352,6 +352,41 @@ export class MoomooQuoteClient {
     return codes.map((code) => ({ market: this.codeMarket.get(code) ?? US_MARKET, code }));
   }
 
+  /** What each way of pricing one code answers, with the exact reason when it fails (for the probe) */
+  async diagnoseQuote(code: string): Promise<Record<string, unknown>> {
+    const t = await this.ensure();
+    const out: Record<string, unknown> = {};
+    const sec = this.securities([code]);
+    try {
+      await t.Sub({ c2s: { securityList: sec, subTypeList: [SUB_BASIC], isSubOrUnSub: true, isRegOrUnRegPush: false } });
+      out.subscribe = 'ok';
+    } catch (e) {
+      out.subscribe = `error: ${errText(e)}`;
+    }
+    try {
+      const r = await t.GetBasicQot({ c2s: { securityList: sec } });
+      const b = r?.s2c?.basicQotList?.[0];
+      out.basicQot = b ? { curPrice: b.curPrice ?? null, lastClose: b.lastClosePrice ?? null, updateTime: b.updateTime ?? null, secStatus: b.secStatus ?? null } : 'empty list';
+    } catch (e) {
+      out.basicQot = `error: ${errText(e)}`;
+    }
+    try {
+      const r = await this.snapshotCall(t, [code]);
+      const sn = r?.s2c?.snapshotList?.[0];
+      out.snapshot = sn ? { curPrice: sn.basic?.curPrice ?? null, lastClose: sn.basic?.lastClosePrice ?? null, name: sn.basic?.name ?? null } : 'empty list';
+    } catch (e) {
+      out.snapshot = `error: ${errText(e)}`;
+    }
+    try {
+      const r = await t.GetStaticInfo({ c2s: { securityList: sec } });
+      const x = r?.s2c?.staticInfoList?.[0];
+      out.staticInfo = x ? { code: x.basic?.security?.code, market: x.basic?.security?.market, name: x.basic?.name, secType: x.basic?.secType } : 'not found';
+    } catch (e) {
+      out.staticInfo = `error: ${errText(e)}`;
+    }
+    return out;
+  }
+
   /** The US indices OpenD knows (code, market, name), asked once per connection */
   private indexCache: { code: string; market: number; name: string }[] | null = null;
   async usIndices(): Promise<{ code: string; market: number; name: string }[]> {
@@ -727,17 +762,34 @@ export class MoomooQuoteClient {
   }
 
   /** One expiry's chain with live prices; strikes further than 40% from spot are left out */
-  optionChain(code: string, expiry: string): Promise<{ calls: any[]; puts: any[] }> {
+  optionChain(code: string, expiry: string): Promise<{ calls: any[]; puts: any[]; spot: number }> {
     const key = `${code}|${expiry}`;
     const hit = this.chainLive.get(key);
     if (hit && Date.now() - hit.at < 4000) return hit.value; // protect OpenD's request limits
     const value = (async () => {
       const t = await this.ensure();
       const [rows, spotQuote] = await Promise.all([this.chainCodes(t, code, expiry), this.quotes([code])]);
-      const spot = num(spotQuote.get(code)?.curPrice) ?? 0;
-      const near = rows.filter((r) => !spot || (r.strike >= spot * 0.6 && r.strike <= spot * 1.4));
+      let spot = num(spotQuote.get(code)?.curPrice) ?? 0;
+      // no index price from OpenD: centre the strikes on the ETF that tracks it (SPX is about 10x SPY, XSP about SPY), then take the exact level from put-call parity below
+      let centre = spot;
+      if (!spot && (code === '.SPX' || code === '.XSP')) {
+        const etf = num((await this.quotes(['SPY'])).get('SPY')?.curPrice);
+        if (etf) centre = etf * (code === '.SPX' ? 10 : 1);
+      }
+      const near = rows.filter((r) => !centre || (r.strike >= centre * 0.6 && r.strike <= centre * 1.4));
       const codes = near.flatMap((r) => [r.call, r.put]).filter((c): c is string => !!c);
       const snaps = await this.snapshots(t, codes);
+      // the index level implied by the options (strike + call - put at the strike where they cost the same), when OpenD gave no price
+      if (!spot) {
+        let best: { k: number; gap: number; level: number } | null = null;
+        for (const r of near) {
+          const cs = r.call ? snaps.get(r.call)?.basic : undefined, ps = r.put ? snaps.get(r.put)?.basic : undefined;
+          if (!cs || !ps || !(cs.bidPrice > 0 && cs.askPrice > 0 && ps.bidPrice > 0 && ps.askPrice > 0)) continue;
+          const c = (cs.bidPrice + cs.askPrice) / 2, p = (ps.bidPrice + ps.askPrice) / 2;
+          if (!best || Math.abs(c - p) < best.gap) best = { k: r.strike, gap: Math.abs(c - p), level: r.strike + c - p };
+        }
+        if (best) spot = best.level;
+      }
       const make = (c: string | undefined, strike: number, call: boolean) => {
         const sn = c ? snaps.get(c) : undefined;
         if (!sn) return null;
@@ -760,6 +812,7 @@ export class MoomooQuoteClient {
       return {
         calls: near.map((r) => make(r.call, r.strike, true)).filter(Boolean) as any[],
         puts: near.map((r) => make(r.put, r.strike, false)).filter(Boolean) as any[],
+        spot,
       };
     })();
     this.chainLive.set(key, { at: Date.now(), value });
@@ -889,6 +942,11 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
           row.quote = `error: ${errText(e)}`;
         }
         try {
+          row.diagnosis = await client.diagnoseQuote(c);
+        } catch (e) {
+          row.diagnosis = `error: ${errText(e)}`;
+        }
+        try {
           const d = await client.optionExpirations(c);
           row.expirations = { count: d.length, first: d.slice(0, 5) };
         } catch (e) {
@@ -899,7 +957,7 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
       let indices: any = null;
       try {
         const all = await client.usIndices();
-        indices = { count: all.length, spxLike: all.filter((x: any) => /SPX|INX|XSP|S&P|NDX|DJI|IXIC|VIX/i.test(x.code + ' ' + x.name)).slice(0, 40), first: all.slice(0, 15) };
+        indices = { count: all.length, hasSPX: all.some((x: any) => x.code === '.SPX'), asked: all.filter((x: any) => ['.SPX', '.SPXW', '.XSP', '.NDX', '.RUT', '.DJI', '.IXIC', '.VIX', '.INX', '.SPXPM'].includes(x.code) || /^S&P 500( Index)?$/i.test(x.name)) };
       } catch (e) {
         indices = `error: ${errText(e)}`;
       }
@@ -998,7 +1056,7 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
           const expiry = query.date && dates.includes(query.date.slice(0, 10)) ? query.date.slice(0, 10) : dates[0];
           if (expiry) {
             const chain = await client.optionChain(code, expiry);
-            return { status: 200, body: { chains: [{ expirationDate: expiry, calls: chain.calls, puts: chain.puts }], source: 'moomoo' }, cacheSeconds: 4 };
+            return { status: 200, body: { chains: [{ expirationDate: expiry, calls: chain.calls, puts: chain.puts, spot: chain.spot || undefined }], source: 'moomoo' }, cacheSeconds: 4 };
           }
         } catch (e) {
           client.lastError = errText(e);

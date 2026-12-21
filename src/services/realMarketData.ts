@@ -74,6 +74,8 @@ export interface OptionChain {
   calls: OptionChainData[];
   puts: OptionChainData[];
   expirationDate: string;
+  /** The underlying's level when the server worked it out (an index OpenD gives no price for) */
+  spot?: number;
 }
 
 export class RealMarketDataService {
