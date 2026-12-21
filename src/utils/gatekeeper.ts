@@ -352,3 +352,116 @@ export const fmtPacific = (ms: number): string =>
   `${new Date(ms).toLocaleTimeString('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: '2-digit' })} PT`;
 
 export { bsGamma };
+
+// ---- plain-English reading -------------------------------------------------------------------------------------------------------
+
+export interface Advice {
+  action: 'CALLS' | 'PUTS' | 'WAIT';
+  /** How many of the supporting conditions line up (never a probability) */
+  strength: 'stronger' | 'weaker' | 'none';
+  headline: string;
+  why: string[];
+  target: number | null;
+  stop: string | null;
+  /** Reward next to risk, when both distances are known */
+  rr: number | null;
+  contract: string;
+  cautions: string[];
+}
+
+interface AdviceInput {
+  symbol: string;
+  spot: number;
+  book: Book | null;
+  node: Node | null;
+  tracking: Tracking | null;
+  moves: ExpectedMove[];
+  trinity: TrinityResult | null;
+}
+
+const lvl = (n: number) => (n >= 1000 ? n.toFixed(0) : n.toFixed(2));
+
+/**
+ * Turns the gamma map into one reading: which side the levels lean, where price is likely to be pushed to, and where the idea
+ * is wrong. It describes what the gamma levels imply; it is not a forecast and not a measured edge.
+ */
+export const gatekeeperAdvice = (a: AdviceInput): Advice => {
+  const { spot, book, node, tracking: tr } = a;
+  const cautions = [
+    'This is a reading of the gamma map, not a prediction: it assumes dealers are long the calls and short the puts, which is a guess about positioning.',
+    'The ~66% hold rate quoted for these levels is a rule of thumb that this app has not measured.',
+  ];
+  const wait = (headline: string, why: string[]): Advice => ({ action: 'WAIT', strength: 'none', headline, why, target: null, stop: null, rr: null, contract: '', cautions });
+  if (!book || !(spot > 0)) return wait('No reading yet: the option data has not loaded.', []);
+
+  const positive = book.net >= 0;
+  const dayMove = a.moves.find((m) => m.days <= 1.5) ?? a.moves[0];
+  const buffer = spot * NODE_TOLERANCE * 2;
+  const agree = a.trinity && a.trinity.available >= 2 ? a.trinity.agree : null;
+
+  const build = (action: 'CALLS' | 'PUTS', headline: string, why: string[], target: number | null, stop: string, stopLevel: number | null, base: number, extraCautions: string[] = []): Advice => {
+    // count what supports the idea
+    let score = base;
+    if (agree === true) { score++; why.push('SPX, SPY and QQQ show the same gamma regime.'); }
+    if (agree === false) { score--; why.push('SPX, SPY and QQQ do NOT agree on the regime: a weaker picture.'); }
+    const dist = target !== null ? Math.abs(target - spot) : null;
+    const risk = stopLevel !== null ? Math.abs(spot - stopLevel) + buffer : null;
+    const rr = dist !== null && risk ? dist / risk : null;
+    let contract = action === 'CALLS' ? 'Calls' : 'Puts';
+    if (dist !== null && dayMove) {
+      contract += dist > spot * (dayMove.pct / 100)
+        ? `: the target is farther than a typical day's move (±${dayMove.pct.toFixed(2)}%), so a 0DTE has to be right and fast; a weekly gives it time.`
+        : `: the target is within a typical day's move (±${dayMove.pct.toFixed(2)}%), so a 0DTE or the nearest expiry can reach it. Near-the-money strikes, not far out.`;
+    }
+    if (rr !== null && rr < 1.2) { score--; why.push(`Reward is only about ${rr.toFixed(1)}× the risk to the stop level: thin.`); }
+    return { action, strength: score >= 3 ? 'stronger' : 'weaker', headline, why, target, stop, rr, contract, cautions: [...extraCautions, ...cautions] };
+  };
+
+  if (node && tr) {
+    const kingUp = node.towardKing === 'up';
+    const n = tr.testNumber;
+    const away = kingUp // where price goes when the node rejects it
+      ? [book.putWall, book.zeroGamma].filter((x): x is number => x !== null && x < spot - buffer).sort((x, y) => y - x)[0] ?? null
+      : [book.callWall, book.zeroGamma].filter((x): x is number => x !== null && x > spot + buffer).sort((x, y) => x - y)[0] ?? null;
+    const sizeNote = `The node (${node.strike}) is ${Math.round(node.vsKing * 100)}% the size of the King (${node.king.strike}).`;
+
+    if (tr.state === 'BREAK') {
+      const act = kingUp ? 'CALLS' : 'PUTS';
+      return build(act, `Price closed through the ${node.strike} node, which opens the way to the King at ${node.king.strike}: lean ${act}.`, [
+        `A candle closed beyond ${node.strike} toward the King, so the speed bump has flipped.`,
+        sizeNote,
+        positive ? 'Positive gamma overall, so the follow-through can be slower and choppier.' : 'Negative gamma overall: a move through a level can run.',
+      ], node.king.strike, `a candle closing back ${kingUp ? 'below' : 'above'} ${node.strike}`, node.strike, positive ? 2 : 3);
+    }
+    if (tr.state === 'REJECT') {
+      if (n >= 3) return wait(`The ${node.strike} node has been tested ${n} times today: stand aside.`, [`Rule of thumb: by the 3rd test the level tends to give way, so fading it is a poor bet, and chasing the break is early. ${sizeNote}`]);
+      const act = kingUp ? 'PUTS' : 'CALLS';
+      return build(act, `Price is being rejected at the ${node.strike} node: lean ${act} back toward ${away !== null ? lvl(away) : 'where it came from'}.`, [
+        `Candles are closing back on the ${kingUp ? 'lower' : 'upper'} side of ${node.strike} (test #${n} today, held ${tr.held}, broke ${tr.broke}).`,
+        sizeNote,
+        positive ? 'Positive gamma overall: dealer hedging leans against moves, which suits a fade.' : 'Negative gamma overall: a fade is riskier because moves can run.',
+      ], away, `a candle closing ${kingUp ? 'above' : 'below'} ${node.strike}`, node.strike, (positive ? 3 : 1) + (n === 1 ? 1 : 0) + (node.vsKing >= 0.5 ? 1 : 0), positive ? [] : ['The regime is negative gamma, where fading levels works less well.']);
+    }
+    if (tr.state === 'TESTING') {
+      return wait(`Price is testing the ${node.strike} node right now: wait for a candle close.`, [
+        `A close back ${kingUp ? 'below' : 'above'} ${node.strike} turns this into a ${kingUp ? 'PUTS' : 'CALLS'} idea (rejection). A close ${kingUp ? 'above' : 'below'} it turns it into a ${kingUp ? 'CALLS' : 'PUTS'} idea (break, target ${node.king.strike}).`,
+        sizeNote,
+      ]);
+    }
+    // WATCH
+    return wait(`Price has not reached the ${node.strike} node yet: nothing to do now.`, [
+      `Plan: if price reaches ${node.strike} and candles close back ${kingUp ? 'below' : 'above'} it, that is a ${kingUp ? 'PUTS' : 'CALLS'} setup; if one closes ${kingUp ? 'above' : 'below'} it, a ${kingUp ? 'CALLS' : 'PUTS'} setup toward ${node.king.strike}.`,
+      sizeNote,
+    ]);
+  }
+
+  // no node: the walls still give a range when gamma is positive
+  const pw = book.putWall, cw = book.callWall;
+  if (positive && pw !== null && cw !== null && cw > pw) {
+    const pos = (spot - pw) / (cw - pw);
+    if (pos <= 0.15) return build('CALLS', `No gatekeeper, but price sits at the put wall (${lvl(pw)}) in positive gamma: a weak lean ${'CALLS'} toward ${lvl((pw + cw) / 2)}.`, [`Price is ${Math.round(pos * 100)}% of the way from the put wall to the call wall; positive gamma tends to hold a range.`], (pw + cw) / 2, `a candle closing below ${lvl(pw)}`, pw, 0);
+    if (pos >= 0.85) return build('PUTS', `No gatekeeper, but price sits at the call wall (${lvl(cw)}) in positive gamma: a weak lean PUTS toward ${lvl((pw + cw) / 2)}.`, [`Price is ${Math.round(pos * 100)}% of the way from the put wall to the call wall; positive gamma tends to hold a range.`], (pw + cw) / 2, `a candle closing above ${lvl(cw)}`, cw, 0);
+    return wait('No gatekeeper and price is mid-range: no edge from this card.', [`Positive gamma with price between the put wall (${lvl(pw)}) and the call wall (${lvl(cw)}): expect chop. The edges of that range are the places to look.`]);
+  }
+  return wait(positive ? 'No gatekeeper right now: no edge from this card.' : 'No gatekeeper and negative gamma: moves can run, and there is no level to lean on.', [positive ? 'No strike with large positive gamma sits between the price and the King.' : 'Negative gamma amplifies moves in both directions; take direction from your own trigger and size smaller.']);
+};

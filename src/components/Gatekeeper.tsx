@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { GkSymbol, useGatekeeper } from '../hooks/useGatekeeper';
-import { fmtMoney, fmtPacific } from '../utils/gatekeeper';
+import { fmtMoney, fmtPacific, gatekeeperAdvice } from '../utils/gatekeeper';
 import { GatekeeperCardDialog } from './GatekeeperCardDialog';
 import { GexChart } from './GexChart';
 import './Gatekeeper.css';
@@ -37,6 +37,7 @@ export const Gatekeeper: React.FC = () => {
   const node = d?.node ?? null;
   const tr = d?.tracking ?? null;
   const spot = d?.spot ?? 0;
+  const advice = d ? gatekeeperAdvice({ symbol: d.symbol, spot: d.spot, book: d.book, node: d.node, tracking: d.tracking, moves: d.moves, trinity: d.trinity }) : null;
   const regimePositive = !!book && book.net >= 0;
 
   // where the price sits between the put wall and the call wall (0% = at the put wall, 100% = at the call wall)
@@ -96,6 +97,26 @@ export const Gatekeeper: React.FC = () => {
               <div className="gk-rule">No gatekeeper right now: no strike with large positive gamma (at least a quarter of the King's) sits between the price and the King{book?.king ? ` (${book.king.strike})` : ''}.</div>
             )}
           </div>
+
+          {advice && (
+            <div className={`gk-advice ${advice.action}`}>
+              <div className="gk-adv-top">
+                <b>{advice.action === 'WAIT' ? 'WAIT' : `LEAN ${advice.action}`}</b>
+                {advice.action !== 'WAIT' && <span className="gk-adv-str">{advice.strength === 'stronger' ? 'more conditions line up' : 'fewer conditions line up'}</span>}
+              </div>
+              <p>{advice.headline}</p>
+              {advice.why.length > 0 && <ul>{advice.why.map((w) => <li key={w}>{w}</li>)}</ul>}
+              {advice.action !== 'WAIT' && (
+                <div className="gk-adv-lines">
+                  {advice.target !== null && <div><small>Target</small><b>{price(advice.target)}</b></div>}
+                  {advice.stop && <div><small>Wrong if</small><b>{advice.stop}</b></div>}
+                  {advice.rr !== null && <div><small>Reward / risk</small><b>~{advice.rr.toFixed(1)} to 1</b></div>}
+                  <div className="wide"><small>Contract</small><b>{advice.contract}</b></div>
+                </div>
+              )}
+              <details><summary>Read before using</summary><ul>{advice.cautions.map((c) => <li key={c}>{c}</li>)}</ul></details>
+            </div>
+          )}
 
           <div className="gk-grid">
             <div className={`gk-cell wide ${regimePositive ? 'pos' : 'neg'}`}>
