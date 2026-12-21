@@ -22,6 +22,7 @@ export const CMD = {
   GET_BASIC_QOT: 3004,
   GET_KL: 3006,
   REQUEST_HISTORY_KL: 3103,
+  GET_STATIC_INFO: 3202,
   GET_SNAPSHOT: 3203,
   GET_OPTION_CHAIN: 3209,
   GET_OPTION_EXPIRATION: 3224,
@@ -51,6 +52,8 @@ export interface QuoteTransport {
   GetSecuritySnapshot(req: unknown): Promise<any>;
   GetOptionChain(req: unknown): Promise<any>;
   GetOptionExpirationDate(req: unknown): Promise<any>;
+  /** Static facts about securities: used to look up which codes OpenD uses for the US indices (read-only) */
+  GetStaticInfo(req: unknown): Promise<any>;
   /** Sector / index lists and the stocks in one (read-only market data) */
   GetPlateSet(req: unknown): Promise<any>;
   GetPlateSecurity(req: unknown): Promise<any>;
@@ -190,6 +193,7 @@ export class TcpTransport implements QuoteTransport {
       [CMD.GET_BASIC_QOT]: 'Qot_GetBasicQot',
       [CMD.GET_KL]: 'Qot_GetKL',
       [CMD.REQUEST_HISTORY_KL]: 'Qot_RequestHistoryKL',
+      [CMD.GET_STATIC_INFO]: 'Qot_GetStaticInfo',
       [CMD.GET_SNAPSHOT]: 'Qot_GetSecuritySnapshot',
       [CMD.GET_OPTION_CHAIN]: 'Qot_GetOptionChain',
       [CMD.GET_OPTION_EXPIRATION]: 'Qot_GetOptionExpirationDate',
@@ -246,6 +250,9 @@ export class TcpTransport implements QuoteTransport {
   }
   GetSecuritySnapshot(req: unknown) {
     return this.rpc(CMD.GET_SNAPSHOT, 'Qot_GetSecuritySnapshot', req);
+  }
+  GetStaticInfo(req: unknown) {
+    return this.rpc(CMD.GET_STATIC_INFO, 'Qot_GetStaticInfo', req);
   }
   GetOptionChain(req: unknown) {
     return this.rpc(CMD.GET_OPTION_CHAIN, 'Qot_GetOptionChain', req);
@@ -332,6 +339,9 @@ export class WsTransport implements QuoteTransport {
   }
   GetSecuritySnapshot(req: unknown) {
     return this.ws.GetSecuritySnapshot(req);
+  }
+  GetStaticInfo(req: unknown) {
+    return this.ws.GetStaticInfo(req);
   }
   GetOptionChain(req: unknown) {
     return this.ws.GetOptionChain(req);

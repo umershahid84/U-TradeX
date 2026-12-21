@@ -40,10 +40,10 @@ type Query = Record<string, string | undefined>;
 
 // Yahoo-style index symbols the app uses -> Moomoo US index codes
 const INDEX_CODES: Record<string, string> = {
-  '^GSPC': '.SPX', '^SPX': '.SPX', SPX: '.SPX', '^DJI': '.DJI', '^IXIC': '.IXIC', '^VIX': '.VIX', '^NDX': '.NDX', NDX: '.NDX',
+  '^GSPC': '.SPX', '^SPX': '.SPX', SPX: '.SPX', '^DJI': '.DJI', '^IXIC': '.IXIC', '^VIX': '.VIX', '^NDX': '.NDX', NDX: '.NDX', '^XSP': '.XSP', XSP: '.XSP',
 };
 // the index codes OpenD accepts are not documented for every index: when the first one gets no price the next is tried
-const INDEX_ALIASES: Record<string, string[]> = { '.SPX': ['.SPX', '.INX', 'SPX'], '.NDX': ['.NDX', 'NDX'] };
+const INDEX_ALIASES: Record<string, string[]> = { '.SPX': ['.SPX', '.INX', 'SPX'], '.NDX': ['.NDX', 'NDX'], '.XSP': ['.XSP', 'XSP'], '.DJI': ['.DJI'], '.IXIC': ['.IXIC'], '.VIX': ['.VIX'] };
 
 /** App symbols the US feed can serve: plain tickers (BRK-B becomes BRK.B) and the main indices. Futures use Yahoo. */
 export const toMoomooCode = (symbol: string): string | null => {
@@ -346,8 +346,40 @@ export class MoomooQuoteClient {
     return this.t!;
   }
 
+  /** The market OpenD reports for an index it listed (the US stocks' market unless it says otherwise) */
+  private codeMarket = new Map<string, number>();
   private securities(codes: string[]) {
-    return codes.map((code) => ({ market: US_MARKET, code }));
+    return codes.map((code) => ({ market: this.codeMarket.get(code) ?? US_MARKET, code }));
+  }
+
+  /** The US indices OpenD knows (code, market, name), asked once per connection */
+  private indexCache: { code: string; market: number; name: string }[] | null = null;
+  async usIndices(): Promise<{ code: string; market: number; name: string }[]> {
+    if (this.indexCache) return this.indexCache;
+    const t = await this.ensure();
+    const res = await this.limited('static', 8, () => t.GetStaticInfo({ c2s: { market: US_MARKET, secType: 6 } }));
+    const list = (res?.s2c?.staticInfoList ?? []).map((x: any) => ({
+      code: String(x?.basic?.security?.code ?? ''),
+      market: Number(x?.basic?.security?.market ?? US_MARKET),
+      name: String(x?.basic?.name ?? ''),
+    })).filter((x: { code: string }) => x.code);
+    this.indexCache = list;
+    return list;
+  }
+  /** Look an index up by symbol or name among the codes OpenD lists; remembers the market it reports */
+  async findIndex(want: string): Promise<{ code: string; market: number; name: string } | null> {
+    const list = await this.usIndices();
+    const w = want.replace(/^\.|^\^/, '').toUpperCase();
+    const byName: Record<string, RegExp> = { SPX: /s&p\s*500|标普\s*500/i, NDX: /nasdaq[\s-]*100|纳斯达克\s*100|纳指\s*100/i, XSP: /mini.*s&p|xsp/i, DJI: /dow\s*jones|道琼斯/i, IXIC: /nasdaq\s*comp|纳斯达克综合/i, VIX: /vix|volatility/i };
+    const aliasCodes: Record<string, string[]> = { SPX: ['SPX', 'INX', 'SP500'], NDX: ['NDX'], XSP: ['XSP'], DJI: ['DJI'], IXIC: ['IXIC'], VIX: ['VIX'] };
+    const norm = (c: string) => c.replace(/^\./, '').toUpperCase();
+    const hit =
+      list.find((x) => norm(x.code) === w) ??
+      list.find((x) => (aliasCodes[w] ?? []).includes(norm(x.code))) ??
+      (byName[w] ? list.find((x) => byName[w].test(x.name)) : undefined) ??
+      null;
+    if (hit) this.codeMarket.set(hit.code, hit.market);
+    return hit;
   }
 
   /** Subscribe to `subType` for the codes; returns the codes that are now subscribed */
@@ -408,9 +440,20 @@ export class MoomooQuoteClient {
     const t = await this.ensure();
     const live = await this.subscribe(t, codes, SUB_BASIC);
     const out = new Map<string, any>();
-    if (!live.length) return out;
-    const res = await t.GetBasicQot({ c2s: { securityList: this.securities(live) } });
-    for (const b of res?.s2c?.basicQotList ?? []) out.set(String(b.security?.code).toUpperCase(), b);
+    if (live.length) {
+      const res = await t.GetBasicQot({ c2s: { securityList: this.securities(live) } });
+      for (const b of res?.s2c?.basicQotList ?? []) out.set(String(b.security?.code).toUpperCase(), b);
+    }
+    // an index (or anything the live subscription refuses) can still be priced from a snapshot, which needs no subscription
+    const missing = codes.filter((c) => !out.has(c.toUpperCase()) && c.startsWith('.'));
+    if (missing.length) {
+      try {
+        const snaps = await this.snapshots(t, missing);
+        for (const [c, sn] of snaps) if (sn?.basic) out.set(String(c).toUpperCase(), sn.basic);
+      } catch {
+        /* the caller reports that no price came back */
+      }
+    }
     return out;
   }
 
@@ -785,6 +828,22 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
     const known = resolved.get(code);
     if (known) return known;
     const why: string[] = [];
+    // first ask OpenD which index codes it has and use the one it lists
+    try {
+      const hit = await client.findIndex(code);
+      if (hit) {
+        const b = (await client.quotes([hit.code])).get(hit.code.toUpperCase());
+        if (num(b?.curPrice)) {
+          resolved.set(code, hit.code);
+          return hit.code;
+        }
+        why.push(`${hit.code} (${hit.name}) is listed but returned no price`);
+      } else {
+        why.push('not in OpenD\'s list of US indices');
+      }
+    } catch (e) {
+      why.push(`index list: ${errText(e)}`);
+    }
     for (const alias of aliases) {
       try {
         const b = (await client.quotes([alias])).get(alias);
@@ -798,7 +857,7 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
       }
     }
     // OpenD did not price this index under any code we know: say exactly that (not an unrelated earlier error)
-    triedWhy.set(code, `OpenD returned no price for ${code} (tried ${why.join('; ')}). Open /api/moomoo-probe?symbol=${code.replace('.', '')} to see what it answers`);
+    triedWhy.set(code, `OpenD returned no price for ${code} (${why.join('; ')}${client.note ? `; OpenD said: ${client.note}` : ''}). Open /api/moomoo-probe?symbol=${code.replace('.', '')} to see what it answers`);
     return code;
   };
   const codeOf = async (symbol: string): Promise<string | null> => {
@@ -837,7 +896,14 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
         }
         report.push(row);
       }
-      return { status: 200, body: { symbol: sym, resolved: base ? resolved.get(base) ?? null : null, candidates: report, note: 'read-only check: quote and option expirations per code' } };
+      let indices: any = null;
+      try {
+        const all = await client.usIndices();
+        indices = { count: all.length, spxLike: all.filter((x: any) => /SPX|INX|XSP|S&P|NDX|DJI|IXIC|VIX/i.test(x.code + ' ' + x.name)).slice(0, 40), first: all.slice(0, 15) };
+      } catch (e) {
+        indices = `error: ${errText(e)}`;
+      }
+      return { status: 200, body: { symbol: sym, resolved: base ? resolved.get(base) ?? null : null, openDNote: client.note || null, usIndices: indices, candidates: report, note: 'read-only check: the US indices OpenD lists, then quote and option expirations per code' } };
     }
 
     if (p === 'universe') {
