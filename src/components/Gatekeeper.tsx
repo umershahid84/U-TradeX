@@ -16,7 +16,9 @@ const STATE_NOTE: Record<string, string> = {
 };
 
 /** The Gatekeeper setup and the gamma picture around it (SPY or QQQ): the rule, the test count, levels, ranges and agreement. */
-export const Gatekeeper: React.FC<{ activeSymbol?: string }> = ({ activeSymbol }) => {
+const FIXED = ['SPY', 'QQQ', 'SPX', 'XSP'];
+
+export const Gatekeeper: React.FC = () => {
   const [symbol, setSymbol] = useState<GkSymbol>(() => {
     try { return localStorage.getItem('gatekeeperSymbol') || 'SPY'; } catch { return 'SPY'; }
   });
@@ -51,12 +53,12 @@ export const Gatekeeper: React.FC<{ activeSymbol?: string }> = ({ activeSymbol }
       <div className="gk-head">
         <h3>Gatekeeper</h3>
         <span className="gk-sym">
-          {[...new Set(['SPY', 'QQQ', 'SPX', ...(activeSymbol ? [activeSymbol.toUpperCase().replace(/^\^/, '')] : []), symbol])].map((s) => (
-            <button key={s} type="button" className={s === symbol ? 'on' : ''} onClick={() => pick(s)} title={s === activeSymbol?.toUpperCase() ? 'The symbol on your chart' : undefined}>{s}</button>
+          {FIXED.map((s) => (
+            <button key={s} type="button" className={s === symbol ? 'on' : ''} onClick={() => pick(s)}>{s}</button>
           ))}
         </span>
-        <form className="gk-search" onSubmit={(e) => { e.preventDefault(); pick(typed); }}>
-          <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Any ticker…" aria-label="Ticker symbol" />
+        <form className={`gk-search ${FIXED.includes(symbol) ? '' : 'on'}`} onSubmit={(e) => { e.preventDefault(); pick(typed); }}>
+          <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={FIXED.includes(symbol) ? 'Any ticker…' : `${symbol} (type another)`} aria-label="Ticker symbol" />
         </form>
         <button type="button" className="gk-refresh" onClick={() => setCardOpen(true)} disabled={!d} title="Download or copy this card as an image">📤 Card</button>
         <button type="button" className="gk-refresh" onClick={refresh} title="Recheck now">↻</button>

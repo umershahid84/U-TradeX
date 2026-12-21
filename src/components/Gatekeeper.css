@@ -41,3 +41,4 @@
 .gk-search input { width: 96px; background: #1a1e3f; border: 1px solid #3a3e6f; color: #e0e0e0; border-radius: 10px; padding: 2px 8px; font-size: 11px; }
 .gk-sym { flex-wrap: wrap; }
 .gk-head { flex-wrap: wrap; }
+.gk-search.on input { border-color: #2962ff; background: rgba(41,98,255,.15); } .gk-search.on input::placeholder { color: #fff; font-weight: 700; }
