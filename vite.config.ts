@@ -4,7 +4,7 @@ import { MoomooQuoteClient, withMoomoo, type MoomooConfig } from './local/moomoo
 import { createPoliticiansRoute } from './local/politicians'
 import { handleStream } from './local/stream'
 import { visitorLog } from './local/visitors'
-import { SchwabClient, withSchwab, handleSchwabAdmin } from './local/schwab'
+import { SchwabClient, withSchwab, handleSchwabAdmin, startCallbackServer } from './local/schwab'
 
 // Serves /api/* locally with the same handlers Vercel runs in production (api/_lib/market.ts).
 // With MOOMOO_ENABLED=true in .env.local, live quotes come from your Moomoo account through the OpenD
@@ -12,6 +12,7 @@ import { SchwabClient, withSchwab, handleSchwabAdmin } from './local/schwab'
 const marketApi = (moomoo: { client: MoomooQuoteClient; cfg: MoomooConfig } | null, politicians: ReturnType<typeof createPoliticiansRoute>, schwab: SchwabClient): Plugin => ({
   name: 'market-api',
   configureServer(server) {
+    void startCallbackServer(schwab).then((srv) => server.httpServer?.once('close', () => srv?.close()))
     server.middlewares.use('/api', async (req, res) => {
       const url = new URL(req.url ?? '/', 'http://localhost')
       const query = Object.fromEntries(url.searchParams)

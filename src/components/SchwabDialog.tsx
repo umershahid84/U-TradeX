@@ -11,6 +11,8 @@ interface Status {
   expired: boolean;
   lastError: string | null;
   authUrl?: string;
+  autoCallback: boolean;
+  autoCallbackUrl: string;
 }
 
 const call = async (sub: string, body?: object): Promise<any> => {
@@ -47,7 +49,7 @@ export const SchwabButton: React.FC = () => {
 const SchwabDialog: React.FC<{ st: Status; onClose: () => void; onChange: (s: Status) => void }> = ({ st, onClose, onChange }) => {
   const [key, setKey] = useState('');
   const [secret, setSecret] = useState('');
-  const [callback, setCallback] = useState(st.callback || 'https://127.0.0.1');
+  const [callback, setCallback] = useState(st.callback || st.autoCallbackUrl);
   const [pasted, setPasted] = useState('');
   const [authUrl, setAuthUrl] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
@@ -60,6 +62,11 @@ const SchwabDialog: React.FC<{ st: Status; onClose: () => void; onChange: (s: St
   useEffect(() => {
     if (st.configured) call('authurl').then((j) => setAuthUrl(j.authUrl)).catch(() => undefined);
   }, [st.configured]);
+  // the login finishes in the other tab: watch for it
+  useEffect(() => {
+    const t = setInterval(() => call('status').then((j) => { if (j.connected && !st.connected) { onChange(j); setMsg('Connected.'); } else onChange(j); }).catch(() => undefined), 2000);
+    return () => clearInterval(t);
+  }, [onChange, st.connected]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     document.addEventListener('keydown', k);
@@ -109,19 +116,21 @@ const SchwabDialog: React.FC<{ st: Status; onClose: () => void; onChange: (s: St
         <button type="button" className="sch-primary" disabled={busy || (!key && !st.configured)} onClick={saveKeys}>Save keys</button>
 
         <h4>2. Log in to Schwab (repeat when the login lapses)</h4>
-        <ol className="sch-steps">
-          <li>
-            {authUrl ? <a href={authUrl} target="_blank" rel="noreferrer">Open the Schwab login page</a> : <span className="sch-dim">Save the keys first</span>}, log in and allow access.
-          </li>
-          <li>Your browser then ends on a page that fails to load (that is normal). Copy that page's full address from the address bar.</li>
-          <li>Paste it here:</li>
-        </ol>
-        <textarea value={pasted} onChange={(e) => setPasted(e.target.value)} rows={3} placeholder="https://127.0.0.1/?code=...&session=..." spellCheck={false} />
-        <div className="sch-row">
-          <button type="button" className="sch-primary" disabled={busy || !pasted.trim() || !st.configured} onClick={connect}>Connect</button>
-          {(st.connected || st.expired) && <button type="button" className="sch-ghost" disabled={busy} onClick={disconnect}>Disconnect</button>}
-        </div>
-        <p className="sch-help">The pasted code works for only a few minutes, so connect right after logging in. Schwab keeps a login alive for about 7 days (the counter above shows the real time left) and gives no way to extend it.</p>
+        <button type="button" className="sch-login" disabled={!authUrl || busy} onClick={() => window.open(authUrl!, '_blank', 'noopener')}>Log in with Schwab ↗</button>
+        {st.autoCallback ? (
+          <p className="sch-help">Opens Schwab's login in a new tab. Log in, accept the terms, and the app finishes the connection by itself. The first time, your browser warns about the certificate of <code>{st.autoCallbackUrl}</code> (it is this app listening on your own computer): choose Advanced, then Proceed. This screen turns green when it is done. Your Schwab app must have exactly <code>{st.autoCallbackUrl}</code> as its callback URL.</p>
+        ) : (
+          <p className="sch-help">Automatic capture needs the callback URL <code>{st.autoCallbackUrl}</code> (set it above and in your Schwab app). With your current callback, log in and then paste the address the browser ends on below.</p>
+        )}
+        <details className="sch-manual" open={!st.autoCallback}>
+          <summary>Finished on a page that did not load? Paste its address</summary>
+          <textarea value={pasted} onChange={(e) => setPasted(e.target.value)} rows={3} placeholder="https://127.0.0.1:8182/callback?code=...&session=..." spellCheck={false} />
+          <div className="sch-row">
+            <button type="button" className="sch-primary" disabled={busy || !pasted.trim() || !st.configured} onClick={connect}>Connect</button>
+          </div>
+        </details>
+        {(st.connected || st.expired) && <div className="sch-row"><button type="button" className="sch-ghost" disabled={busy} onClick={disconnect}>Disconnect</button></div>}
+        <p className="sch-help">Schwab keeps a login alive for about 7 days (the counter above shows the real time left) and gives no way to extend it. The login code is valid for only a few minutes.</p>
         {msg && <div className={`sch-msg ${/saved|connected/i.test(msg) && !/refused|error/i.test(msg) ? 'ok' : 'bad'}`}>{msg}</div>}
       </div>
     </div>

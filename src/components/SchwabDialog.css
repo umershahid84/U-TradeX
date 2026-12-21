@@ -29,3 +29,7 @@
 .sch-msg.ok { background: rgba(38, 166, 154, .15); color: #4fd1c5; }
 .sch-msg.bad { background: rgba(239, 83, 80, .15); color: #ff8a80; }
 @media (max-width: 600px) { .sch-grid { grid-template-columns: 1fr; } }
+.sch-login { width: 100%; padding: 11px; background: #1a8a4a; border: none; border-radius: 6px; color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; margin: 4px 0; }
+.sch-login:disabled { opacity: .4; cursor: default; }
+.sch-manual { margin-top: 6px; font-size: 12px; color: #9a9fc5; }
+.sch-manual summary { cursor: pointer; margin-bottom: 6px; }

@@ -3,6 +3,7 @@
 // Schwab's login ("refresh token") lapses after a few days; the Schwab screen in the app shows the days left and reconnects in a minute.
 import fs from 'node:fs';
 import path from 'node:path';
+import https from 'node:https';
 
 type Query = Record<string, string | undefined>;
 interface ApiResult { status: number; body: unknown; cacheSeconds?: number }
@@ -24,6 +25,9 @@ export const schwabSymbol = (s: string | undefined): string | null => SCHWAB_IND
 /** Days Schwab keeps a login alive (the app shows the countdown; a rejected token also marks it expired) */
 const REFRESH_DAYS = 7;
 const API = 'https://api.schwabapi.com';
+/** Register this callback URL in your Schwab app: the app listens on it (this computer only) and finishes the login by itself */
+export const AUTO_CALLBACK_PORT = 8182;
+export const AUTO_CALLBACK = `https://127.0.0.1:${AUTO_CALLBACK_PORT}/callback`;
 
 interface Stored {
   appKey?: string;
@@ -41,6 +45,8 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export class SchwabClient {
   private s: Stored = {};
   lastError = '';
+  /** true while the local HTTPS callback listener is up */
+  autoListening = false;
   constructor(private file = path.join(process.cwd(), 'data', 'schwab.json'), private fetcher: typeof fetch = fetch) {
     try {
       this.s = JSON.parse(fs.readFileSync(this.file, 'utf8'));
@@ -71,7 +77,9 @@ export class SchwabClient {
       configured: this.configured,
       connected: this.connected,
       appKeyHint: this.s.appKey ? `${this.s.appKey.slice(0, 4)}…${this.s.appKey.slice(-3)}` : null,
-      callback: this.s.callback ?? 'https://127.0.0.1',
+      callback: this.s.callback ?? AUTO_CALLBACK,
+      autoCallback: (this.s.callback ?? AUTO_CALLBACK) === AUTO_CALLBACK && this.autoListening,
+      autoCallbackUrl: AUTO_CALLBACK,
       loginExpiresAt: this.s.refreshIssued ? this.s.refreshIssued + REFRESH_DAYS * 86_400_000 : null,
       daysLeft: this.s.refresh ? Math.max(0, Math.round((left / 86_400_000) * 10) / 10) : null,
       expired: !!this.s.refresh && (!!this.s.expired || left <= 0),
@@ -85,7 +93,7 @@ export class SchwabClient {
     if (!key) throw new Error('Enter the app key');
     if (!secret && !this.s.appSecret) throw new Error('Enter the app secret');
     const changed = key !== this.s.appKey || (secret && secret !== this.s.appSecret);
-    this.s = { ...(changed ? {} : this.s), appKey: key, appSecret: secret || this.s.appSecret, callback: (callback.trim() || 'https://127.0.0.1').replace(/\/+$/, '') };
+    this.s = { ...(changed ? {} : this.s), appKey: key, appSecret: secret || this.s.appSecret, callback: (callback.trim() || AUTO_CALLBACK).replace(/\/+$/, '') };
     this.lastError = '';
     this.persist();
   }
@@ -98,7 +106,7 @@ export class SchwabClient {
 
   authUrl(): string {
     if (!this.configured) throw new Error('Save the app key and secret first');
-    return `${API}/v1/oauth/authorize?client_id=${encodeURIComponent(this.s.appKey!)}&redirect_uri=${encodeURIComponent(this.s.callback ?? 'https://127.0.0.1')}`;
+    return `${API}/v1/oauth/authorize?client_id=${encodeURIComponent(this.s.appKey!)}&redirect_uri=${encodeURIComponent(this.s.callback ?? AUTO_CALLBACK)}`;
   }
 
   private async tokenCall(form: Record<string, string>) {
@@ -124,7 +132,7 @@ export class SchwabClient {
     code = decodeURIComponent(code);
     if (!code) throw new Error('Paste the address the browser ended on after you logged in to Schwab');
     try {
-      const j = await this.tokenCall({ grant_type: 'authorization_code', code, redirect_uri: this.s.callback ?? 'https://127.0.0.1' });
+      const j = await this.tokenCall({ grant_type: 'authorization_code', code, redirect_uri: this.s.callback ?? AUTO_CALLBACK });
       this.s.access = j.access_token;
       this.s.accessExp = Date.now() + (Number(j.expires_in) || 1800) * 1000 - 60_000;
       this.s.refresh = j.refresh_token;
@@ -176,6 +184,43 @@ export class SchwabClient {
 }
 
 // ---- data routes ----------------------------------------------------------------------------------------------------------------
+
+/** Listens on https://127.0.0.1:8182/callback (loopback only, self-signed certificate kept in data/) so Schwab's redirect finishes the login without any copying */
+export async function startCallbackServer(client: SchwabClient, dir = path.join(process.cwd(), 'data')): Promise<https.Server | null> {
+  try {
+    const certFile = path.join(dir, 'schwab-cert.json');
+    let pems: { private: string; cert: string } | null = null;
+    try { pems = JSON.parse(fs.readFileSync(certFile, 'utf8')); } catch { /* make one */ }
+    if (!pems) {
+      const { generate } = await import('selfsigned');
+      const g = await generate([{ name: 'commonName', value: '127.0.0.1' }], { days: 3650, keySize: 2048, algorithm: 'sha256', extensions: [{ name: 'subjectAltName', altNames: [{ type: 7, ip: '127.0.0.1' }] }] } as any);
+      pems = { private: g.private, cert: g.cert };
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(certFile, JSON.stringify(pems), { mode: 0o600 });
+    }
+    const page = (ok: boolean, text: string) => `<!doctype html><meta charset=utf-8><title>U-TradeX · Schwab</title><body style="font-family:system-ui;background:#0d1030;color:#e0e0e0;display:flex;align-items:center;justify-content:center;height:100vh;margin:0"><div style="text-align:center;max-width:420px"><h2 style="color:${ok ? '#26a69a' : '#ef5350'}">${ok ? 'Schwab connected' : 'Schwab login failed'}</h2><p>${text.replace(/[<>&]/g, '')}</p><p style="color:#8a8fb5">${ok ? 'You can close this tab and go back to U-TradeX.' : 'Go back to U-TradeX and try again.'}</p></div><script>${ok ? 'setTimeout(()=>window.close(),1500)' : ''}</script>`;
+    const server = https.createServer({ key: pems.private, cert: pems.cert }, async (req, res) => {
+      const u = new URL(req.url ?? '/', AUTO_CALLBACK);
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      if (u.pathname !== '/callback') { res.statusCode = 404; res.end(page(false, 'Not found')); return; }
+      const code = u.searchParams.get('code');
+      if (!code) { res.statusCode = 400; res.end(page(false, u.searchParams.get('error_description') || 'Schwab sent no login code')); return; }
+      try {
+        await client.connect(code);
+        res.end(page(true, 'The app now has your Schwab market-data login.'));
+      } catch (e) {
+        res.statusCode = 400;
+        res.end(page(false, errText(e)));
+      }
+    });
+    server.on('error', (e) => { client.autoListening = false; console.warn(`[schwab] callback listener not started: ${errText(e)}`); });
+    server.listen(AUTO_CALLBACK_PORT, '127.0.0.1', () => { client.autoListening = true; console.log(`[schwab] login callback listening on ${AUTO_CALLBACK} (this computer only)`); });
+    return server;
+  } catch (e) {
+    console.warn(`[schwab] automatic login capture unavailable (${errText(e)}): paste the address in the Schwab screen instead`);
+    return null;
+  }
+}
 
 const n = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
