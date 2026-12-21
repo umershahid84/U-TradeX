@@ -124,7 +124,7 @@ export function renderGatekeeperCard(d: GatekeeperData, opts: { theme: 'dark' | 
   // right column: the picture around it
   const rows: [string, string][] = [
     ['Gamma regime', !book ? '—' : book.net >= 0 ? 'Positive · expect chop' : 'Negative · bigger swings'],
-    ['0DTE GEX', d.zero ? fmtMoney(d.zero.net) : '—'],
+    [d.zeroIsToday ? '0DTE GEX' : 'Nearest-expiry GEX', d.zero ? fmtMoney(d.zero.net) : '—'],
     ['VEX', book ? fmtMoney(book.vex) : '—'],
     ['King', book?.king ? `${book.king.strike} (${fmtMoney(book.king.net)})` : '—'],
     ['Call wall', book?.callWall != null ? money(book.callWall) : '—'],

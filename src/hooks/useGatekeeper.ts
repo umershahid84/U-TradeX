@@ -5,7 +5,8 @@ import { etClock } from '../utils/lateDay';
 import { daysToExpiry } from '../utils/optionScoring';
 import { Book, ExpectedMove, Member, Node, Tracking, TrinityResult, buildBook, detectNode, expectedMoves, trackNode, trinity } from '../utils/gatekeeper';
 
-export type GkSymbol = 'SPY' | 'QQQ';
+/** Any ticker with listed options; SPX, SPY and QQQ also get the Trinity comparison */
+export type GkSymbol = string;
 
 export interface GatekeeperData {
   symbol: GkSymbol;
@@ -46,6 +47,8 @@ const pickExpiries = (dates: string[], now: number) => {
 };
 
 /** Gatekeeper data for SPY or QQQ: option chains every five minutes, candles and the price every 30 seconds, recomputed on each. */
+const inTrinity = (s: string) => TRINITY.some((m) => m.symbol === s);
+
 export function useGatekeeper(symbol: GkSymbol) {
   const [data, setData] = useState<GatekeeperData | null>(null);
   const [status, setStatus] = useState<'loading' | 'ok' | 'error'>('loading');
@@ -75,12 +78,12 @@ export function useGatekeeper(symbol: GkSymbol) {
     const tracking = node ? trackNode(todays, node) : null;
     const moves = expectedMoves(all, spot, now);
     const own: Member = { symbol, regime: book ? (book.net >= 0 ? 'positive' : 'negative') : null, net: book?.net ?? null, spot, zeroGamma: book?.zeroGamma ?? null };
-    const list: Member[] = TRINITY.map((m) => (m.symbol === symbol ? own : members.current[m.symbol] ?? { symbol: m.symbol, regime: null, net: null, spot: null, zeroGamma: null }));
+    const list: Member[] = !inTrinity(symbol) ? [] : TRINITY.map((m) => (m.symbol === symbol ? own : members.current[m.symbol] ?? { symbol: m.symbol, regime: null, net: null, spot: null, zeroGamma: null }));
     setData({
       symbol, spot, book, zero,
       zeroExpiry: plan.current.zero,
       zeroIsToday: plan.current.zero === today,
-      node, tracking, moves, members: list, trinity: trinity(list), chains: { ...chains.current },
+      node, tracking, moves, members: list, trinity: list.length ? trinity(list) : null, chains: { ...chains.current },
       source: RealMarketDataService.getInstance().lastOptionsSource,
       updatedAt: now,
     });
@@ -111,7 +114,7 @@ export function useGatekeeper(symbol: GkSymbol) {
         chains.current = next;
         lastChainAt.current = Date.now();
         // the other two of SPX / SPY / QQQ: only their nearest two expiries, for the agreement check
-        for (const m of TRINITY) {
+        for (const m of inTrinity(symbol) ? TRINITY : []) {
           if (m.symbol === symbol) continue;
           try {
             const ds = await svc.getOptionExpirations(m.fetch, true);

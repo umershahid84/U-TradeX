@@ -16,8 +16,18 @@ const STATE_NOTE: Record<string, string> = {
 };
 
 /** The Gatekeeper setup and the gamma picture around it (SPY or QQQ): the rule, the test count, levels, ranges and agreement. */
-export const Gatekeeper: React.FC = () => {
-  const [symbol, setSymbol] = useState<GkSymbol>('SPY');
+export const Gatekeeper: React.FC<{ activeSymbol?: string }> = ({ activeSymbol }) => {
+  const [symbol, setSymbol] = useState<GkSymbol>(() => {
+    try { return localStorage.getItem('gatekeeperSymbol') || 'SPY'; } catch { return 'SPY'; }
+  });
+  const [typed, setTyped] = useState('');
+  const pick = (s: string) => {
+    const v = s.trim().toUpperCase().replace(/^\^/, '');
+    if (!v) return;
+    setSymbol(v);
+    setTyped('');
+    try { localStorage.setItem('gatekeeperSymbol', v); } catch { /* storage unavailable */ }
+  };
   const { data: d, status, error, refresh } = useGatekeeper(symbol);
   const [cardOpen, setCardOpen] = useState(false);
 
@@ -41,10 +51,13 @@ export const Gatekeeper: React.FC = () => {
       <div className="gk-head">
         <h3>Gatekeeper</h3>
         <span className="gk-sym">
-          {(['SPY', 'QQQ'] as GkSymbol[]).map((s) => (
-            <button key={s} type="button" className={s === symbol ? 'on' : ''} onClick={() => setSymbol(s)}>{s}</button>
+          {[...new Set(['SPY', 'QQQ', 'SPX', ...(activeSymbol ? [activeSymbol.toUpperCase().replace(/^\^/, '')] : []), symbol])].map((s) => (
+            <button key={s} type="button" className={s === symbol ? 'on' : ''} onClick={() => pick(s)} title={s === activeSymbol?.toUpperCase() ? 'The symbol on your chart' : undefined}>{s}</button>
           ))}
         </span>
+        <form className="gk-search" onSubmit={(e) => { e.preventDefault(); pick(typed); }}>
+          <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Any ticker…" aria-label="Ticker symbol" />
+        </form>
         <button type="button" className="gk-refresh" onClick={() => setCardOpen(true)} disabled={!d} title="Download or copy this card as an image">📤 Card</button>
         <button type="button" className="gk-refresh" onClick={refresh} title="Recheck now">↻</button>
       </div>
@@ -88,7 +101,7 @@ export const Gatekeeper: React.FC = () => {
               <b>{!book ? '—' : regimePositive ? 'Positive gamma · expect chop' : 'Negative gamma · expect bigger swings'}</b>
               {book && <em>net {fmtMoney(book.net)} per 1% move · price {book.zeroGamma === null ? '' : spot >= book.zeroGamma ? 'above' : 'below'} zero gamma</em>}
             </div>
-            <div className="gk-cell"><small>0DTE GEX {d.zeroExpiry && !d.zeroIsToday ? `(next session ${d.zeroExpiry.slice(5)})` : ''}</small><b className={d.zero && d.zero.net < 0 ? 'down' : 'up'}>{d.zero ? fmtMoney(d.zero.net) : '—'}</b></div>
+            <div className="gk-cell"><small>{d.zeroIsToday ? '0DTE GEX' : `GEX, nearest expiry ${d.zeroExpiry.slice(5)}`}</small><b className={d.zero && d.zero.net < 0 ? 'down' : 'up'}>{d.zero ? fmtMoney(d.zero.net) : '—'}</b></div>
             <div className="gk-cell"><small>VEX (vanna, all / 0DTE)</small><b>{book ? fmtMoney(book.vex) : '—'} / {d.zero ? fmtMoney(d.zero.vex) : '—'}</b></div>
             <div className="gk-cell"><small>King (all expiries)</small><b>{book?.king ? `${book.king.strike} (${fmtMoney(book.king.net)})` : '—'}</b></div>
             <div className="gk-cell"><small>King (0DTE)</small><b>{d.zero?.king ? `${d.zero.king.strike} (${fmtMoney(d.zero.king.net)})` : '—'}</b></div>
@@ -116,15 +129,15 @@ export const Gatekeeper: React.FC = () => {
             </tbody></table>
           ) : <div className="gk-note">No expiry near these horizons has usable implied volatility.</div>}
 
-          <h4>Trinity <small>(SPX · SPY · QQQ)</small></h4>
-          <div className={`gk-trinity ${d.trinity?.agree ? 'agree' : 'split'}`}>
+          {d.trinity && <h4>Trinity <small>(SPX · SPY · QQQ)</small></h4>}
+          {d.trinity && <div className={`gk-trinity ${d.trinity?.agree ? 'agree' : 'split'}`}>
             <div className="gk-chips">
               {d.members.map((m) => (
                 <span key={m.symbol} className={m.regime ?? 'na'}>{m.symbol} {m.regime ? (m.regime === 'positive' ? '＋γ' : '－γ') : 'n/a'}</span>
               ))}
             </div>
             <div>{d.trinity?.text}</div>
-          </div>
+          </div>}
 
           <p className="gk-foot">
             Rechecked every 30 seconds and on every refresh ({new Date(d.updatedAt).toLocaleTimeString()}), not a forecast. Built from open interest and {book?.gammaSource === 'moomoo' ? "Moomoo's own gamma for each contract" : 'gamma estimated from implied volatility'}, assuming dealers are long the calls and short the puts customers hold. The hold rates are a rule of thumb, not measured here. Data: {d.source === 'moomoo' ? 'Moomoo' : d.source === 'yahoo' ? 'Yahoo (delayed)' : '—'}.

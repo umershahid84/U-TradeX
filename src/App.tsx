@@ -841,7 +841,7 @@ function App() {
     <>
       {activeTab === 'watchlist' && <Watchlist activeSymbol={symbol} onSelect={(s) => { handleSymbolChange(s); if (isMobile) setMobileView('chart'); }} />}
       {activeTab === 'scanner' && <Scanner activeSymbol={symbol} onSelect={(s) => { handleSymbolChange(s); if (isMobile) setMobileView('chart'); }} />}
-      {activeTab === 'gatekeeper' && <Gatekeeper />}
+      {activeTab === 'gatekeeper' && <Gatekeeper activeSymbol={symbol} />}
       {activeTab === 'backtest' && <Backtest />}
       {activeTab === 'airgaps' && (
         <AirGaps
