@@ -9,6 +9,8 @@ export interface PanelDef {
   min: { w: number; h: number };
   /** When set the panel is folded: it shrinks to this many rows (the panels below move up) and its saved size is kept */
   collapsedH?: number;
+  /** An unfolded panel is at least this many rows tall (a size saved while it was folded must not keep it squashed) */
+  openMinH?: number;
   /** Cannot be dragged: it keeps its place in the layout and can only be resized from the bottom-right corner */
   fixed?: boolean;
 }
@@ -68,11 +70,13 @@ export const Workspace: React.FC<Props> = ({ storageKey, panels, defaults, rows,
   const base: Rects = useMemo(() => {
     const fold = panels.filter((p) => p.collapsedH && rects[p.id]);
     const pinned = panels.filter((p) => p.fixed && rects[p.id] && defaults[p.id]);
-    if (!fold.length && !pinned.length) return rects;
+    const grown = panels.filter((p) => p.openMinH && !p.collapsedH && rects[p.id] && rects[p.id].h < p.openMinH);
+    if (!fold.length && !pinned.length && !grown.length) return rects;
     const next = { ...rects };
     // a fixed panel always sits where the layout puts it (a saved position from before it was fixed is ignored)
     pinned.forEach((p) => { next[p.id] = { ...rects[p.id], x: defaults[p.id].x, y: defaults[p.id].y }; });
     fold.forEach((p) => { next[p.id] = { ...rects[p.id], h: Math.min(rects[p.id].h, p.collapsedH!) }; });
+    grown.forEach((p) => { next[p.id] = { ...rects[p.id], h: p.openMinH! }; });
     return compact(next, pinned[0]?.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rects, panels, defaults]);
