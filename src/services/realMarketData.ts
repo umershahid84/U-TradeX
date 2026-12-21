@@ -204,10 +204,12 @@ export class RealMarketDataService {
   // Get current quote for a symbol. Throws if no live price could be fetched
   // (callers keep showing the last known real price instead of a made-up one).
   async getCurrentPrice(symbol: string, includePrePost: boolean = true): Promise<number> {
+    // an index priced from its options needs a few requests the first time: allow for it
+    const slow = /^\^|^\.|^(SPX|NDX|XSP)$/i.test(symbol.trim());
     const data = await this.apiGet<{ price: number }>('quote', {
       symbol: this.normalizeSymbol(symbol),
       prepost: String(includePrePost),
-    }, 8000);
+    }, slow ? 30000 : 8000);
 
     if (!data.price || data.price <= 0) {
       throw new Error(`No live price for ${symbol}`);

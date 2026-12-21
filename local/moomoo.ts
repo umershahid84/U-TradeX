@@ -762,8 +762,9 @@ export class MoomooQuoteClient {
   }
 
   /** One expiry's chain with live prices; strikes further than 40% from spot are left out */
-  optionChain(code: string, expiry: string): Promise<{ calls: any[]; puts: any[]; spot: number }> {
-    const key = `${code}|${expiry}`;
+  /** `window`: how far from the price (as a fraction) to read strikes; the whole chain of an index is thousands of contracts */
+  optionChain(code: string, expiry: string, window = 0.4): Promise<{ calls: any[]; puts: any[]; spot: number }> {
+    const key = `${code}|${expiry}|${window}`;
     const hit = this.chainLive.get(key);
     if (hit && Date.now() - hit.at < 4000) return hit.value; // protect OpenD's request limits
     const value = (async () => {
@@ -776,7 +777,7 @@ export class MoomooQuoteClient {
         const etf = num((await this.quotes(['SPY'])).get('SPY')?.curPrice);
         if (etf) centre = etf * (code === '.SPX' ? 10 : 1);
       }
-      const near = rows.filter((r) => !centre || (r.strike >= centre * 0.6 && r.strike <= centre * 1.4));
+      const near = rows.filter((r) => !centre || (r.strike >= centre * (1 - window) && r.strike <= centre * (1 + window)));
       const codes = near.flatMap((r) => [r.call, r.put]).filter((c): c is string => !!c);
       const snaps = await this.snapshots(t, codes);
       // the index level implied by the options (strike + call - put at the strike where they cost the same), when OpenD gave no price
@@ -916,15 +917,24 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
   // OpenD answers ".SPX: US stock indices are not supported" for the index price, but it does serve the index's options: the level
   // is taken from the nearest expiry's put-call parity (strike + call - put where they cost the same), cached for 20 seconds
   const impliedCache = new Map<string, { at: number; level: number }>();
-  const impliedLevel = async (code: string): Promise<number | null> => {
+  const impliedRunning = new Map<string, Promise<number | null>>();
+  const impliedLevel = (code: string): Promise<number | null> => {
     const hit = impliedCache.get(code);
-    if (hit && Date.now() - hit.at < 20_000) return hit.level;
+    if (hit && Date.now() - hit.at < 20_000) return Promise.resolve(hit.level);
+    const running = impliedRunning.get(code);
+    if (running) return running;
+    const job = computeImplied(code).finally(() => impliedRunning.delete(code));
+    impliedRunning.set(code, job);
+    return job;
+  };
+  const computeImplied = async (code: string): Promise<number | null> => {
     try {
       const dates = await client.optionExpirations(code);
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
       const expiry = dates.find((d) => d >= today) ?? dates[0];
       if (!expiry) return null;
-      const chain = await client.optionChain(code, expiry);
+      // only the strikes around the price are needed to find where call and put cost the same
+      const chain = await client.optionChain(code, expiry, 0.02);
       if (chain.spot > 0) {
         impliedCache.set(code, { at: Date.now(), level: chain.spot });
         return chain.spot;
@@ -1084,7 +1094,8 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
           if (p === 'options/expirations') return { status: 200, body: { expirations: dates, source: 'moomoo' }, cacheSeconds: 60 };
           const expiry = query.date && dates.includes(query.date.slice(0, 10)) ? query.date.slice(0, 10) : dates[0];
           if (expiry) {
-            const chain = await client.optionChain(code, expiry);
+            // an index chain is thousands of contracts: read the strikes within 15% of the price only
+            const chain = await client.optionChain(code, expiry, code.startsWith('.') ? 0.15 : 0.4);
             return { status: 200, body: { chains: [{ expirationDate: expiry, calls: chain.calls, puts: chain.puts, spot: chain.spot || undefined }], source: 'moomoo' }, cacheSeconds: 4 };
           }
         } catch (e) {
