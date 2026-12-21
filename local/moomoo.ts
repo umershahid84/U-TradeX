@@ -913,6 +913,27 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
     triedWhy.set(code, `OpenD returned no price for ${code} (${why.join('; ')}${client.note ? `; OpenD said: ${client.note}` : ''}). Open /api/moomoo-probe?symbol=${code.replace('.', '')} to see what it answers`);
     return code;
   };
+  // OpenD answers ".SPX: US stock indices are not supported" for the index price, but it does serve the index's options: the level
+  // is taken from the nearest expiry's put-call parity (strike + call - put where they cost the same), cached for 20 seconds
+  const impliedCache = new Map<string, { at: number; level: number }>();
+  const impliedLevel = async (code: string): Promise<number | null> => {
+    const hit = impliedCache.get(code);
+    if (hit && Date.now() - hit.at < 20_000) return hit.level;
+    try {
+      const dates = await client.optionExpirations(code);
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+      const expiry = dates.find((d) => d >= today) ?? dates[0];
+      if (!expiry) return null;
+      const chain = await client.optionChain(code, expiry);
+      if (chain.spot > 0) {
+        impliedCache.set(code, { at: Date.now(), level: chain.spot });
+        return chain.spot;
+      }
+    } catch {
+      /* no level available */
+    }
+    return null;
+  };
   const codeOf = async (symbol: string): Promise<string | null> => {
     const c = toMoomooCode(symbol);
     return c && c.startsWith('.') ? resolveCode(c) : c;
@@ -984,6 +1005,14 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
         } catch (e) {
           client.lastError = errText(e);
           quoteWhy = errText(e);
+        }
+        // an index OpenD will not price: use the level its options imply (labelled as such)
+        if (code.startsWith('.')) {
+          const level = await impliedLevel(code);
+          if (level) {
+            const empty = { regularChange: null, regularChangePercent: null, previousClose: null, preMarketPrice: null, preMarketChange: null, preMarketChangePercent: null, postMarketPrice: null, postMarketChange: null, postMarketChangePercent: null };
+            return { status: 200, body: { symbol: query.symbol, price: level, marketState: sessionAt(Date.now()) === 'regular' ? 'REGULAR' : 'CLOSED', timestamp: Date.now(), source: 'moomoo-implied', regularPrice: level, ...empty }, cacheSeconds: 5 };
+          }
         }
         if (only) return unavailable(quoteWhy || triedWhy.get(toMoomooCode(query.symbol ?? '') ?? '') || client.note || `Moomoo returned no quote for ${query.symbol}`);
       } else if (only) {
@@ -1143,6 +1172,7 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
           console.warn(`[moomoo] chart ${query.symbol} ${base}: ${client.lastError}`);
           return unavailable(client.lastError);
         }
+        if ((!live || !live.bars.length) && code?.startsWith('.')) return unavailable(`OpenD gives no candles for the US index ${code}${client.note ? ` (${client.note})` : ''}: Moomoo's API does not provide US index prices or candles, only its options`);
         if (!live || !live.bars.length) return unavailable(`no ${base} candles for ${query.symbol} right now (OpenD's candle slots are busy or it has no data)`);
         const shift = labelShift(live.bars, spec.ms);
         let bars = live.bars.map((b) => ({ ...b, time: b.time + shift }));

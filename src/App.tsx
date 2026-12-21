@@ -943,7 +943,7 @@ function App() {
                 <div className={`connection-status ${connectionStatus}`}>
                   <span className="status-dot"></span>
                   <span className="status-text">
-                    {connectionStatus === 'connected' ? `Live${quoteDetails?.source ? ` · ${quoteDetails.source === 'moomoo' ? 'Moomoo' : 'Yahoo'}` : ''}` :
+                    {connectionStatus === 'connected' ? `Live${quoteDetails?.source ? ` · ${quoteDetails.source === 'moomoo' ? 'Moomoo' : quoteDetails.source === 'moomoo-implied' ? 'Moomoo, implied from options' : 'Yahoo'}` : ''}` :
                      connectionStatus === 'connecting' ? 'Connecting...' :
                      `Disconnected${dataError ? ` - ${dataError}` : ''}`}
                   </span>

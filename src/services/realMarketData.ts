@@ -38,7 +38,7 @@ export interface QuoteDetails {
   overnightChange?: number | null;
   overnightChangePercent?: number | null;
   /** Where the quote came from */
-  source?: 'moomoo' | 'yahoo';
+  source?: 'moomoo' | 'yahoo' | 'moomoo-implied';
 }
 
 export interface WatchQuote {
