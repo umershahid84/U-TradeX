@@ -58,3 +58,16 @@
 .gk-adv-lines b { font-weight: 600; color: #e8eaf8; }
 .gk-advice details { font-size: 11px; color: #8a8fb5; }
 .gk-advice summary { cursor: pointer; }
+
+/* full screen (like the Air Gap dashboard): three columns, everything larger */
+.gk-fs { margin-left: 2px; white-space: nowrap; }
+.gk.gk-full { position: fixed; inset: 0; z-index: 2500; background: #0a0e27; border: none; border-radius: 0; overflow-y: auto; padding: 14px 20px 28px; font-size: 13.5px; }
+.gk-full .gk-head { position: sticky; top: -14px; z-index: 5; background: #0a0e27; padding: 4px 0 10px; margin-bottom: 4px; flex-wrap: wrap; }
+.gk-full .gk-head h3 { font-size: 20px; }
+.gk-full .gk-sym button, .gk-full .gk-refresh { font-size: 12.5px; padding: 4px 13px; }
+.gk-full .gk-cols { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(300px, 1fr) minmax(460px, 1.7fr); grid-template-areas: "a b c" "d d c"; gap: 6px 18px; align-items: start; }
+.gk-full .gk-col.c1 { grid-area: a; } .gk-full .gk-col.c2 { grid-area: b; } .gk-full .gk-col.c3 { grid-area: c; } .gk-full .gk-col.c2b { grid-area: d; }
+.gk-full .gk-col.c3 .gk-gexh { margin-top: 0; }
+.gk-full .gk-svg { width: 100%; height: auto; max-height: 74vh; }
+.gk-full .gk-foot { max-width: 1100px; }
+@media (max-width: 1100px) { .gk-full .gk-cols { grid-template-columns: 1fr; grid-template-areas: "a" "b" "c" "d"; } }

@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
+import React, { useEffect, useState } from 'react';
 import { GkSymbol, useGatekeeper } from '../hooks/useGatekeeper';
 import { fmtMoney, fmtPacific, gatekeeperAdvice } from '../utils/gatekeeper';
 import { GatekeeperCardDialog } from './GatekeeperCardDialog';
@@ -32,6 +33,13 @@ export const Gatekeeper: React.FC = () => {
   };
   const { data: d, status, error, refresh } = useGatekeeper(symbol);
   const [cardOpen, setCardOpen] = useState(false);
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    if (!full) return;
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && !cardOpen && setFull(false);
+    document.addEventListener('keydown', k);
+    return () => document.removeEventListener('keydown', k);
+  }, [full, cardOpen]);
 
   const book = d?.book ?? null;
   const node = d?.node ?? null;
@@ -49,8 +57,8 @@ export const Gatekeeper: React.FC = () => {
   const where = !node || !tr ? '' : tr.position === 'at' ? 'price is at the node' : tr.position === 'through' ? 'price is through the node' : `price is ${Math.abs(distPct).toFixed(2)}% ${distPct >= 0 ? 'above' : 'below'} the node`;
   const n = tr?.testNumber ?? 1;
 
-  return (
-    <div className="gk">
+  const content = (
+    <div className={`gk ${full ? 'gk-full' : ''}`}>
       <div className="gk-head">
         <h3>Gatekeeper</h3>
         <span className="gk-sym">
@@ -63,6 +71,7 @@ export const Gatekeeper: React.FC = () => {
         </form>
         <button type="button" className="gk-refresh" onClick={() => setCardOpen(true)} disabled={!d} title="Download or copy this card as an image">📤 Card</button>
         <button type="button" className="gk-refresh" onClick={refresh} title="Recheck now">↻</button>
+        <button type="button" className="gk-refresh gk-fs" onClick={() => setFull((v) => !v)} title={full ? 'Back to the side panel (Esc)' : 'Full screen: everything in detail'}>{full ? '✕ Close' : '⤢ Full screen'}</button>
       </div>
 
       {status === 'loading' && !d && <div className="gk-note">Reading the {symbol} option chains…</div>}
@@ -70,6 +79,8 @@ export const Gatekeeper: React.FC = () => {
 
       {d && (
         <>
+          <div className="gk-cols">
+          <div className="gk-col c1">
           <div className={`gk-card ${node ? `st-${tr?.state ?? 'WATCH'}` : 'none'}`}>
             <div className="gk-card-top">
               <b>GATEKEEPER · {d.symbol}</b>
@@ -118,6 +129,8 @@ export const Gatekeeper: React.FC = () => {
             </div>
           )}
 
+          </div>
+          <div className="gk-col c2">
           <div className="gk-grid">
             <div className={`gk-cell wide ${regimePositive ? 'pos' : 'neg'}`}>
               <small>Gamma regime</small>
@@ -140,8 +153,12 @@ export const Gatekeeper: React.FC = () => {
             </div>
           )}
 
-          <h4>Gamma exposure <small>(by strike, like Moomoo's Options → Analysis)</small></h4>
+          </div>
+          <div className="gk-col c3">
+          <h4 className="gk-gexh">Gamma exposure <small>(by strike, like Moomoo's Options → Analysis)</small></h4>
           <GexChart d={d} />
+          </div>
+          <div className="gk-col c2b">
 
           <h4>Expected move <small>(1 standard deviation from at-the-money IV)</small></h4>
           {d.moves.length ? (
@@ -161,6 +178,8 @@ export const Gatekeeper: React.FC = () => {
             </div>
             <div>{d.trinity?.text}</div>
           </div>}
+          </div>
+          </div>
 
           <p className="gk-foot">
             Rechecked every 30 seconds and on every refresh ({new Date(d.updatedAt).toLocaleTimeString()}), not a forecast. Built from open interest and {book?.gammaSource === 'moomoo' ? "Moomoo's own gamma for each contract" : 'gamma estimated from implied volatility'}, assuming dealers are long the calls and short the puts customers hold. The hold rates are a rule of thumb, not measured here. Data: {d.source === 'moomoo' ? 'Moomoo' : d.source === 'schwab' ? 'Schwab' : d.source === 'yahoo' ? 'Yahoo (delayed)' : '—'}.
@@ -170,4 +189,5 @@ export const Gatekeeper: React.FC = () => {
       {cardOpen && d && <GatekeeperCardDialog data={d} onClose={() => setCardOpen(false)} />}
     </div>
   );
+  return full ? createPortal(content, document.body) : content;
 };
