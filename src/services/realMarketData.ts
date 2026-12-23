@@ -39,6 +39,8 @@ export interface QuoteDetails {
   overnightChangePercent?: number | null;
   /** Where the quote came from */
   source?: 'moomoo' | 'yahoo' | 'moomoo-implied' | 'schwab';
+  /** Set when the price outside regular hours is a futures contract's move rebased onto the index ("ES futures") */
+  overlay?: string;
 }
 
 export interface WatchQuote {

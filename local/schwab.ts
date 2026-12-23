@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import https from 'node:https';
+import { sessionAt } from '../src/utils/marketSessions';
 
 type Query = Record<string, string | undefined>;
 interface ApiResult { status: number; body: unknown; cacheSeconds?: number }
@@ -282,7 +283,44 @@ const aggregate = (bars: Bar[], ms: number): Bar[] => {
 
 const etDay = (ms: number) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 
-export const schwabCandles = async (client: SchwabClient, sym: string, interval: string, range: string, prepost: boolean, now = Date.now()): Promise<Bar[]> => {
+/** Futures that trade while the cash index is closed (the overnight overlay) */
+export const FUTURES: Record<string, { sym: string; name: string }> = {
+  $SPX: { sym: '/ES', name: 'ES' },
+  $NDX: { sym: '/NQ', name: 'NQ' },
+  $DJI: { sym: '/YM', name: 'YM' },
+  $RUT: { sym: '/RTY', name: 'RTY' },
+};
+
+/**
+ * Candles of the futures where the index has none (before the open, after the close, overnight), shifted by the gap between
+ * the two at the nearest candle both have, so the line carries on from the index instead of jumping by the futures basis.
+ */
+export const overlayFutures = (idx: Bar[], fut: Bar[], ms: number): { bars: Bar[]; added: number } => {
+  if (!idx.length || !fut.length) return { bars: idx, added: 0 };
+  const have = new Set(idx.map((b) => b.time));
+  const futAt = new Map(fut.map((b) => [b.time, b]));
+  const from = idx[0].time - 5.5 * 3_600_000; // the pre-market of the first day shown
+  const offsetFor = new Map<number, number | null>();
+  const anchorOffset = (t: number): number | null => {
+    let a: Bar | undefined;
+    for (let i = idx.length - 1; i >= 0; i--) if (idx[i].time <= t && futAt.has(idx[i].time)) { a = idx[i]; break; }
+    a ??= idx.find((b) => futAt.has(b.time));
+    if (!a) return null;
+    if (!offsetFor.has(a.time)) offsetFor.set(a.time, a.close - futAt.get(a.time)!.close);
+    return offsetFor.get(a.time)!;
+  };
+  const extra: Bar[] = [];
+  for (const f of fut) {
+    if (have.has(f.time) || f.time < from) continue;
+    const off = anchorOffset(f.time);
+    if (off === null) continue;
+    extra.push({ time: f.time, open: f.open + off, high: f.high + off, low: f.low + off, close: f.close + off, volume: f.volume });
+  }
+  void ms;
+  return { bars: [...idx, ...extra].sort((a, b) => a.time - b.time), added: extra.length };
+};
+
+export const schwabCandles = async (client: SchwabClient, sym: string, interval: string, range: string, prepost: boolean, now = Date.now(), overlay?: { added: number }): Promise<Bar[]> => {
   const spec = FREQ[interval];
   if (!spec) throw new Error(`Schwab has no ${interval} candles`);
   const j = await client.get('/pricehistory', {
@@ -299,12 +337,28 @@ export const schwabCandles = async (client: SchwabClient, sym: string, interval:
   // the chart needs strictly increasing times: Schwab can return extended-hours candles out of order or twice
   bars.sort((a, b) => a.time - b.time);
   bars = bars.filter((b, i) => i === 0 || b.time !== bars[i - 1].time);
-  if (spec.agg) bars = aggregate(bars, spec.agg);
   // "1d" is the latest trading day, not five days of minutes
   if (range === '1d' && spec.type === 'minute' && bars.length) {
     const day = etDay(bars[bars.length - 1].time);
     bars = bars.filter((b) => etDay(b.time) === day);
   }
+  // after-hours and overnight: the index has no candles then, so the futures fill in (rebased onto the index)
+  const fut = FUTURES[sym];
+  if (fut && overlay && prepost && spec.type === 'minute' && bars.length) {
+    try {
+      const f = await client.get('/pricehistory', { symbol: fut.sym, frequencyType: 'minute', frequency: spec.freq, startDate: bars[0].time - 6 * 3_600_000, endDate: now, needExtendedHoursData: true });
+      const fb: Bar[] = (f?.candles ?? [])
+        .filter((c: any) => n(c.open) !== null && n(c.close) !== null && n(c.datetime) !== null)
+        .map((c: any) => ({ time: c.datetime, open: c.open, high: c.high, low: c.low, close: c.close, volume: n(c.volume) ?? 0 }))
+        .sort((a: Bar, b: Bar) => a.time - b.time);
+      const o = overlayFutures(bars, fb.filter((b, i) => i === 0 || b.time !== fb[i - 1].time), spec.ms);
+      bars = o.bars;
+      overlay.added = o.added;
+    } catch (e) {
+      console.warn(`[schwab] ${fut.sym} overnight overlay unavailable: ${errText(e)}`);
+    }
+  }
+  if (spec.agg) bars = aggregate(bars, spec.agg);
   return bars;
 };
 
@@ -334,6 +388,47 @@ const toChainRows = (map: any, spot: number, call: boolean, expiry: string) => {
   return rows.sort((a, b) => a.strike - b.strike);
 };
 
+const basisCache = new Map<string, { at: number; basis: number }>();
+/** index minus futures at the last candle both have (cached five minutes) */
+const futuresBasis = async (client: SchwabClient, sym: string): Promise<number | null> => {
+  const hit = basisCache.get(sym);
+  if (hit && Date.now() - hit.at < 5 * 60_000) return hit.basis;
+  const ov = { added: 0 };
+  const now = Date.now();
+  const idx = await schwabCandles(client, sym, '5m', '5d', false, now);
+  const fut = await schwabCandles(client, FUTURES[sym].sym, '5m', '5d', true, now);
+  const futAt = new Map(fut.map((b) => [b.time, b]));
+  void ov;
+  for (let i = idx.length - 1; i >= 0; i--) {
+    const f = futAt.get(idx[i].time);
+    if (f) { const basis = idx[i].close - f.close; basisCache.set(sym, { at: Date.now(), basis }); return basis; }
+  }
+  return null;
+};
+
+/** Outside regular hours the index does not move: show the futures' move (rebased onto the index) in the right session slot */
+const addOvernight = async (client: SchwabClient, sym: string, body: any): Promise<void> => {
+  const session = sessionAt(Date.now());
+  if (session === 'regular') return;
+  try {
+    const fut = FUTURES[sym];
+    const q = await client.get('/quotes', { symbols: fut.sym, fields: 'quote' });
+    const last = n(q?.[fut.sym]?.quote?.lastPrice) ?? n(q?.[fut.sym]?.quote?.mark);
+    const basis = await futuresBasis(client, sym);
+    if (!last || basis === null) return;
+    const level = last + basis;
+    const change = level - body.price;
+    const pct = body.price ? (change / body.price) * 100 : 0;
+    if (session === 'pre') Object.assign(body, { preMarketPrice: level, preMarketChange: change, preMarketChangePercent: pct, marketState: 'PRE' });
+    else if (session === 'post') Object.assign(body, { postMarketPrice: level, postMarketChange: change, postMarketChangePercent: pct, marketState: 'POST' });
+    else Object.assign(body, { overnightPrice: level, overnightChange: change, overnightChangePercent: pct, marketState: session === 'overnight' ? 'OVERNIGHT' : 'CLOSED' });
+    body.price = level;
+    body.overlay = `${fut.name} futures`;
+  } catch (e) {
+    console.warn(`[schwab] overnight level unavailable: ${errText(e)}`);
+  }
+};
+
 /** Answers index quotes, candles and option chains from Schwab when it is connected; everything else (and any Schwab failure) falls through */
 export function withSchwab(route: RouteFn, client: SchwabClient): RouteFn {
   const body = (error: string): ApiResult => ({ status: 503, body: { error } });
@@ -344,12 +439,14 @@ export function withSchwab(route: RouteFn, client: SchwabClient): RouteFn {
     try {
       if (name === 'quote') {
         const j = await client.get('/quotes', { symbols: sym, fields: 'quote' });
-        const b = toSchwabQuoteBody(query.symbol!.trim(), j?.[sym]);
+        const b: any = toSchwabQuoteBody(query.symbol!.trim(), j?.[sym]);
+        if (b && FUTURES[sym] && query.prepost === 'true') await addOvernight(client, sym, b);
         if (b) return { status: 200, body: b, cacheSeconds: 1 };
         client.lastError = `Schwab returned no price for ${sym}`;
       } else if (name === 'chart') {
-        const bars = await schwabCandles(client, sym, query.interval ?? '5m', query.range ?? '1d', query.prepost === 'true');
-        if (bars.length) return { status: 200, body: { symbol: query.symbol, bars, source: 'schwab' }, cacheSeconds: 1 };
+        const ov = { added: 0 };
+        const bars = await schwabCandles(client, sym, query.interval ?? '5m', query.range ?? '1d', query.prepost === 'true', Date.now(), ov);
+        if (bars.length) return { status: 200, body: { symbol: query.symbol, bars, source: ov.added ? 'schwab+futures' : 'schwab', ...(ov.added ? { overlay: `${FUTURES[sym].name} futures` } : {}) }, cacheSeconds: 1 };
         client.lastError = `Schwab returned no candles for ${sym}`;
       }
     } catch (e) {
