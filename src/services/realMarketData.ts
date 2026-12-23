@@ -174,6 +174,9 @@ export class RealMarketDataService {
     if (!Array.isArray(data.bars) || data.bars.length === 0) {
       throw new Error(`No market data returned for ${symbol}`);
     }
+    // the chart library rejects candles that are out of order or repeated: whatever the source sent, make them strictly ascending
+    data.bars.sort((a, b) => a.time - b.time);
+    data.bars = data.bars.filter((b, i, arr) => i === 0 || b.time !== arr[i - 1].time);
 
     this.priceCache.set(symbol, data.bars[data.bars.length - 1].close);
     // where the candles came from: 'moomoo', 'moomoo+yahoo' (Moomoo live, Yahoo for older history) or 'yahoo'

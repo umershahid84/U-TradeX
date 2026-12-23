@@ -296,6 +296,9 @@ export const schwabCandles = async (client: SchwabClient, sym: string, interval:
   let bars: Bar[] = (j?.candles ?? [])
     .filter((c: any) => n(c.open) !== null && n(c.close) !== null && n(c.datetime) !== null)
     .map((c: any) => ({ time: c.datetime, open: c.open, high: c.high, low: c.low, close: c.close, volume: n(c.volume) ?? 0 }));
+  // the chart needs strictly increasing times: Schwab can return extended-hours candles out of order or twice
+  bars.sort((a, b) => a.time - b.time);
+  bars = bars.filter((b, i) => i === 0 || b.time !== bars[i - 1].time);
   if (spec.agg) bars = aggregate(bars, spec.agg);
   // "1d" is the latest trading day, not five days of minutes
   if (range === '1d' && spec.type === 'minute' && bars.length) {
