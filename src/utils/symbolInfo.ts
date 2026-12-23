@@ -30,3 +30,30 @@ export const logoUrls = (symbol: string): string[] => {
   const s = clean(symbol);
   return [`https://financialmodelingprep.com/image-stock/${encodeURIComponent(s)}.png`, `https://assets.parqet.com/logos/symbol/${encodeURIComponent(s)}?format=png`];
 };
+
+// ---- full company names (Schwab, when connected: "Apple Inc."; otherwise the quote feed's shorter name) -------------------------------
+const KEY = 'fullNames';
+const stored = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } };
+const full: Record<string, string> = stored();
+const asked = new Set<string>();
+const listeners = new Set<() => void>();
+
+export const fullNameOf = (symbol: string): string => full[clean(symbol)] ?? '';
+
+/** Asks the app server once per symbol per session for the full name; remembered on this computer */
+export const requestFullName = (symbol: string): void => {
+  const s = clean(symbol);
+  if (!hasLogo(s) || full[s] || asked.has(s)) return;
+  asked.add(s);
+  fetch(`/api/name?symbol=${encodeURIComponent(s)}`)
+    .then((r) => (r.ok ? r.json() : null))
+    .then((j) => {
+      if (j?.name) {
+        full[s] = String(j.name);
+        try { localStorage.setItem(KEY, JSON.stringify(full)); } catch { /* storage unavailable */ }
+        listeners.forEach((f) => f());
+      }
+    })
+    .catch(() => undefined);
+};
+export const onFullNames = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };

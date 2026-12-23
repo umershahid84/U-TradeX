@@ -1,5 +1,6 @@
 import { TickerLogo } from './TickerLogo';
-import { nameOf, rememberName } from '../utils/symbolInfo';
+import { FullName } from './FullName';
+import { rememberName } from '../utils/symbolInfo';
 import React, { useEffect, useRef, useState } from 'react';
 import { RealMarketDataService, WatchQuote } from '../services/realMarketData';
 import './Watchlist.css';
@@ -197,7 +198,7 @@ export const Watchlist: React.FC<WatchlistProps> = ({ activeSymbol, onSelect }) 
                 <TickerLogo symbol={symbol} size={26} />
                 <div className="watch-name">
                   <span className="watch-symbol">{symbol}</span>
-                  <span className="watch-full">{q?.name || nameOf(symbol) || (loading ? '' : 'No data')}</span>
+                  <FullName symbol={symbol} fallback={q?.name} empty={loading ? '' : 'No data'} className="watch-full" />
                 </div>
                 <div className="watch-quote">
                   {q ? (

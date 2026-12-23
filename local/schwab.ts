@@ -431,11 +431,49 @@ const addOvernight = async (client: SchwabClient, sym: string, body: any): Promi
   }
 };
 
+const KEEP_UPPER = new Set(['ETF', 'ETN', 'ADR', 'LLC', 'LP', 'USA', 'US', 'UK', 'AI', 'REIT', 'SPDR', 'ARK', 'ETFS', 'IBM', 'AMD', 'NVIDIA', 'II', 'III', 'IV', 'SA', 'NV', 'PLC', 'AG', 'SE']);
+const DOTTED: Record<string, string> = { INC: 'Inc.', CORP: 'Corp.', CO: 'Co.', LTD: 'Ltd.', CORPORATION: 'Corporation', COMPANY: 'Company' };
+/** Schwab's description ("APPLE INC") as a readable company name ("Apple Inc.") */
+export const tidyName = (raw: string): string => {
+  const t = raw.trim().replace(/\s+/g, ' ');
+  const shout = t === t.toUpperCase();
+  return t.split(' ').map((w) => {
+    const u = w.toUpperCase().replace(/[.,]$/, '');
+    const comma = /,$/.test(w) ? ',' : '';
+    if (DOTTED[u]) return DOTTED[u] + comma;
+    if (!shout) return w;
+    if (/[&0-9]/.test(w)) return w;
+    if (KEEP_UPPER.has(u)) return u === 'NVIDIA' ? 'NVIDIA' : w;
+    return w.charAt(0) + w.slice(1).toLowerCase();
+  }).join(' ');
+};
+
+const fullNames = new Map<string, string>();
+
 /** Answers index quotes, candles and option chains from Schwab when it is connected; everything else (and any Schwab failure) falls through */
 export function withSchwab(route: RouteFn, client: SchwabClient): RouteFn {
   const body = (error: string): ApiResult => ({ status: 503, body: { error } });
   return async (p, query) => {
     const name = p.replace(/^\/+|\/+$/g, '');
+    // /api/name?symbol=AAPL: the company's full name from Schwab ("Apple Inc."), for any stock while Schwab is connected
+    if (name === 'name') {
+      const t = (query.symbol ?? '').trim().toUpperCase().replace(/^\^/, '');
+      if (!client.connected || !/^[A-Z][A-Z.\-]{0,5}$/.test(t)) return { status: 404, body: { error: 'no name available' } };
+      const known = fullNames.get(t);
+      if (known) return { status: 200, body: { symbol: t, name: known }, cacheSeconds: 3600 };
+      try {
+        const j = await client.get('/quotes', { symbols: t, fields: 'reference' });
+        const d = j?.[t]?.reference?.description;
+        if (typeof d === 'string' && d.trim()) {
+          const nm = tidyName(d);
+          fullNames.set(t, nm);
+          return { status: 200, body: { symbol: t, name: nm }, cacheSeconds: 3600 };
+        }
+      } catch (e) {
+        client.lastError = errText(e);
+      }
+      return { status: 404, body: { error: 'no name available' } };
+    }
     const sym = schwabSymbol(query.symbol);
     if (!sym || !client.connected) return route(p, query);
     try {

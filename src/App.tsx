@@ -23,7 +23,7 @@ import { Gatekeeper } from './components/Gatekeeper';
 import { AirGapDashboard } from './components/AirGapDashboard';
 import { Workspace } from './components/Workspace';
 import { TickerLogo } from './components/TickerLogo';
-import { nameOf } from './utils/symbolInfo';
+import { FullName } from './components/FullName';
 import { LayoutMenu } from './components/LayoutMenu';
 import { SchwabButton } from './components/SchwabDialog';
 import { LeftNav } from './components/LeftNav';
@@ -906,7 +906,7 @@ function App() {
                   <TickerLogo symbol={symbol} size={34} />
                   <div>
                     <h2>{symbol}</h2>
-                    {(quoteDetails?.name || nameOf(symbol)) && <span className="sym-name" title={quoteDetails?.name || nameOf(symbol)}>{quoteDetails?.name || nameOf(symbol)}</span>}
+                    <FullName symbol={symbol} fallback={quoteDetails?.name} className="sym-name" />
                   </div>
                 </div>
                 <div className="price-display">
