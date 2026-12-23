@@ -1,3 +1,5 @@
+import { TickerLogo } from './TickerLogo';
+import { nameOf, rememberName } from '../utils/symbolInfo';
 import React, { useEffect, useRef, useState } from 'react';
 import { RealMarketDataService, WatchQuote } from '../services/realMarketData';
 import './Watchlist.css';
@@ -171,6 +173,7 @@ export const Watchlist: React.FC<WatchlistProps> = ({ activeSymbol, onSelect }) 
         <div className="watchlist-rows">
           {rows.map((symbol) => {
             const q = quotes[symbol];
+            if (q?.name) rememberName(symbol, q.name);
             const up = (q?.changePercent ?? 0) >= 0;
             const ext =
               q && q.marketState !== 'REGULAR'
@@ -191,9 +194,10 @@ export const Watchlist: React.FC<WatchlistProps> = ({ activeSymbol, onSelect }) 
                 tabIndex={0}
                 onKeyDown={(e) => { if (e.key === 'Enter') onSelect(symbol); }}
               >
+                <TickerLogo symbol={symbol} size={26} />
                 <div className="watch-name">
                   <span className="watch-symbol">{symbol}</span>
-                  <span className="watch-full">{q?.name || (loading ? '' : 'No data')}</span>
+                  <span className="watch-full">{q?.name || nameOf(symbol) || (loading ? '' : 'No data')}</span>
                 </div>
                 <div className="watch-quote">
                   {q ? (

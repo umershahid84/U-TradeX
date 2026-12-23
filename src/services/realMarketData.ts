@@ -1,3 +1,4 @@
+import { rememberName } from '../utils/symbolInfo';
 import axios from 'axios';
 import { ChartData, MarketFearGreed } from '../types';
 
@@ -21,6 +22,8 @@ export interface OptionChainData {
 }
 
 export interface QuoteDetails {
+  /** Company or index name when the feed gave one */
+  name?: string;
   price: number;
   marketState: string;
   regularPrice: number | null;
@@ -240,7 +243,9 @@ export class RealMarketDataService {
 
   // Regular-session close plus pre-market / after-hours moves for the header
   async getQuoteDetails(symbol: string): Promise<QuoteDetails> {
-    return this.apiGet<QuoteDetails>('quote', { symbol: this.normalizeSymbol(symbol), prepost: 'true' }, 8000);
+    const q = await this.apiGet<QuoteDetails>('quote', { symbol: this.normalizeSymbol(symbol), prepost: 'true' }, 8000);
+    rememberName(symbol, q.name);
+    return q;
   }
 
   // Market-wide Fear & Greed index (CNN's, or an estimate if CNN is unreachable)

@@ -96,6 +96,7 @@ export const toQuoteBody = (symbol: string, b: any, prepost: boolean, now = Date
   const state: Record<Session, string> = { regular: 'REGULAR', pre: 'PRE', post: 'POST', overnight: 'OVERNIGHT', closed: 'CLOSED' };
   return {
     symbol,
+    name: typeof b.name === 'string' ? b.name : undefined,
     price,
     marketState: state[session],
     timestamp: now,

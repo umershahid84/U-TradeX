@@ -1,3 +1,5 @@
+import { TickerLogo } from './TickerLogo';
+import { nameOf } from '../utils/symbolInfo';
 import React, { useState } from 'react';
 import { BuyMenu, SellMenu } from './RowMenus';
 import { PnLCardDialog } from './PnLCardDialog';
@@ -118,7 +120,7 @@ export const PositionsStrip: React.FC<PositionsStripProps> = ({
                 <tbody>
                   {account.positions.map((p) => (
                     <tr key={p.symbol}>
-                      <td><button type="button" className="ps-link" onClick={() => onSelectSymbol(p.symbol)}>{p.symbol}</button></td>
+                      <td><button type="button" className="ps-link ps-link-logo" title={nameOf(p.symbol) || undefined} onClick={() => onSelectSymbol(p.symbol)}><TickerLogo symbol={p.symbol} size={18} />{p.symbol}</button></td>
                       <td>{p.quantity}</td>
                       <td>{money(p.avgPrice)}</td>
                       <td>{money(p.currentPrice)}</td>

@@ -226,12 +226,14 @@ export async function startCallbackServer(client: SchwabClient, dir = path.join(
 const n = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 export const toSchwabQuoteBody = (symbol: string, q: any, now = Date.now()) => {
+  const name = typeof q?.reference?.description === 'string' ? q.reference.description : undefined;
   const quote = q?.quote ?? {};
   const price = n(quote.lastPrice) ?? n(quote.mark) ?? n(quote.closePrice);
   if (!price || price <= 0) return null;
   const prev = n(quote.closePrice);
   return {
     symbol,
+    name,
     price,
     marketState: 'REGULAR',
     timestamp: n(quote.quoteTime) ?? now,
@@ -438,7 +440,7 @@ export function withSchwab(route: RouteFn, client: SchwabClient): RouteFn {
     if (!sym || !client.connected) return route(p, query);
     try {
       if (name === 'quote') {
-        const j = await client.get('/quotes', { symbols: sym, fields: 'quote' });
+        const j = await client.get('/quotes', { symbols: sym, fields: 'quote,reference' });
         const b: any = toSchwabQuoteBody(query.symbol!.trim(), j?.[sym]);
         if (b && FUTURES[sym] && query.prepost === 'true') await addOvernight(client, sym, b);
         if (b) return { status: 200, body: b, cacheSeconds: 1 };

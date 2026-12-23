@@ -1,0 +1,6 @@
+.tl { display: inline-block; flex: 0 0 auto; border-radius: 50%; object-fit: contain; background: #fff; vertical-align: middle; }
+.tl-fallback { display: inline-flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; letter-spacing: .3px; }
+.symbol-id { display: inline-flex; align-items: center; gap: 10px; }
+.symbol-id .sym-name { display: block; font-size: 12px; font-weight: 500; color: #9a9fc5; line-height: 1.1; max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.symbol-id h2 { margin: 0; }
+.ps-link-logo { display: inline-flex; align-items: center; gap: 6px; }

@@ -128,6 +128,7 @@ async function quote(q: Query): Promise<ApiResult> {
     status: 200,
     body: {
       symbol,
+      name: r.shortName ?? r.longName ?? undefined,
       price,
       marketState: r.marketState,
       timestamp: Date.now(),
