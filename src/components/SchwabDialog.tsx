@@ -22,27 +22,78 @@ const call = async (sub: string, body?: object): Promise<any> => {
   return j;
 };
 
-/** Top-bar chip: Schwab link status; opens the setup / reconnect dialog */
+interface SrcView {
+  moomoo: { available: boolean; on: boolean; connected: boolean };
+  schwab: { available: boolean; configured: boolean; on: boolean; connected: boolean };
+}
+
+/** Top-bar "Data" menu: tick Moomoo, Schwab or both; Schwab login and renewal open from here */
 export const SchwabButton: React.FC = () => {
   const [open, setOpen] = useState(false);
+  const [dlg, setDlg] = useState(false);
   const [st, setSt] = useState<Status | null>(null);
-  const refresh = useCallback(() => call('status').then(setSt).catch(() => setSt(null)), []);
+  const [src, setSrc] = useState<SrcView | null>(null);
+  const [err, setErr] = useState('');
+  const ref = React.useRef<HTMLDivElement | null>(null);
+  const refresh = useCallback(() => {
+    call('status').then(setSt).catch(() => setSt(null));
+    call('../sources').then(setSrc).catch(() => setSrc(null));
+  }, []);
   useEffect(() => {
     refresh();
     const t = setInterval(refresh, 5 * 60_000);
     return () => clearInterval(t);
   }, [refresh]);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
+    document.addEventListener('mousedown', down);
+    return () => document.removeEventListener('mousedown', down);
+  }, [open]);
   // not available (hosted copy, or another computer): show nothing
   if (!st) return null;
   const warn = st.configured && (st.expired || (st.daysLeft !== null && st.daysLeft < 2));
-  const label = st.connected ? `Schwab ${st.daysLeft !== null ? `· ${st.daysLeft < 1 ? '<1' : Math.floor(st.daysLeft)}d` : ''}` : st.expired ? 'Schwab · reconnect' : 'Schwab';
+  const mOn = !!src?.moomoo.on, sOn = !!src?.schwab.on;
+  const label = mOn && sOn ? 'Moomoo + Schwab' : sOn ? 'Schwab' : mOn ? 'Moomoo' : 'Data';
+  const choose = async (patch: { moomoo?: boolean; schwab?: boolean }) => {
+    setErr('');
+    try {
+      const j = await call('../sources', patch);
+      setSrc(j);
+      // quotes, candles and the live stream restart on the new source
+      setTimeout(() => window.location.reload(), 300);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  };
   return (
-    <>
-      <button type="button" className={`ws-menu-btn sch-btn ${st.connected && !warn ? 'ok' : warn ? 'warn' : ''}`} onClick={() => setOpen(true)} title="Schwab index data: connect or renew the login">
-        <span className="sch-dot" /> {label}
+    <div className="ws-menu-wrap" ref={ref}>
+      <button type="button" className={`ws-menu-btn sch-btn ${st.connected && !warn ? 'ok' : warn ? 'warn' : ''}`} onClick={() => { setOpen((v) => !v); refresh(); }} aria-haspopup="menu" aria-expanded={open} title="Choose the data APIs: Moomoo, Schwab or both">
+        <span className="sch-dot" /> {label}{st.connected && st.daysLeft !== null ? ` · ${st.daysLeft < 1 ? '<1' : Math.floor(st.daysLeft)}d` : st.expired ? ' · reconnect' : ''}
       </button>
-      {open && <SchwabDialog st={st} onClose={() => { setOpen(false); refresh(); }} onChange={setSt} />}
-    </>
+      {open && (
+        <div className="ws-menu sch-menu" role="menu">
+          <h5>Data sources</h5>
+          <label className={`sch-opt ${src && !src.moomoo.available ? 'off' : ''}`}>
+            <input type="checkbox" checked={mOn} disabled={!src} onChange={(e) => choose({ moomoo: e.target.checked })} />
+            <span>Moomoo API<small>{!src ? '…' : !src.moomoo.available ? 'not set up on this computer (OpenD)' : src.moomoo.connected ? 'OpenD connected' : 'OpenD not reachable right now'}</small></span>
+          </label>
+          <label className={`sch-opt ${src && !src.schwab.available ? 'off' : ''}`}>
+            <input type="checkbox" checked={sOn} disabled={!src} onChange={(e) => choose({ schwab: e.target.checked })} />
+            <span>Schwab API<small>{!src ? '…' : src.schwab.connected ? `logged in${st.daysLeft !== null ? `, ${st.daysLeft < 1 ? 'under a day' : `${Math.floor(st.daysLeft)} days`} left` : ''}` : st.expired ? 'login lapsed: log in again' : st.configured ? 'not logged in' : 'not set up'}</small></span>
+          </label>
+          <div className="sch-explain">
+            {mOn && sOn ? 'Both: Moomoo for stocks and options, Schwab for indices, overnight index futures and company names.' : sOn ? 'Schwab only: quotes, candles and option chains for every symbol come from Schwab. Scans, Moomoo lists and politician trades need Moomoo.' : mOn ? 'Moomoo only: index prices are not available from Moomoo (SPX is implied from its options).' : ''}
+          </div>
+          {err && <div className="sch-menu-err">{err}</div>}
+          <button type="button" role="menuitem" onClick={() => { setOpen(false); setDlg(true); }}>
+            🔑 Schwab login &amp; keys…
+            <small>{st.connected ? 'Renew the login or change the keys' : 'Set up or log in'}</small>
+          </button>
+        </div>
+      )}
+      {dlg && <SchwabDialog st={st} onClose={() => { setDlg(false); refresh(); }} onChange={setSt} />}
+    </div>
   );
 };
 

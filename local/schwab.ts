@@ -542,3 +542,113 @@ export async function handleSchwabAdmin(client: SchwabClient, sub: string, metho
     return { status: 400, body: { error: errText(e) } };
   }
 }
+
+// ---- Schwab as the only source: every stock, ETF, index and future the app asks for ----------------------------------------------
+
+/** The app's symbol (AAPL, ^GSPC, ES=F) as Schwab writes it ($SPX, /ES) */
+export const toSchwabSymbol = (s: string | undefined): string | null => {
+  const t = (s ?? '').trim().toUpperCase();
+  if (!t) return null;
+  const idx = schwabSymbol(t);
+  if (idx) return idx;
+  if (/^[A-Z]{1,3}=F$/.test(t)) return `/${t.slice(0, -2)}`;
+  if (/^\^/.test(t)) return null;
+  return /^[A-Z][A-Z.\-]{0,9}$/.test(t) ? t.replace('-', '/') : null;
+};
+
+const stockBody = (symbol: string, q: any, prepost: boolean, now = Date.now()) => {
+  const quote = q?.quote ?? {};
+  const regular = n(quote.lastPrice) ?? n(quote.mark) ?? n(quote.closePrice);
+  if (!regular || regular <= 0) return null;
+  const prev = n(quote.closePrice);
+  const session = sessionAt(now);
+  const ext = q?.extended ?? {};
+  const extPrice = n(ext.lastPrice);
+  const body: any = {
+    symbol,
+    name: typeof q?.reference?.description === 'string' ? tidyName(q.reference.description) : undefined,
+    price: regular,
+    marketState: session === 'regular' ? 'REGULAR' : session === 'pre' ? 'PRE' : session === 'post' ? 'POST' : session === 'overnight' ? 'OVERNIGHT' : 'CLOSED',
+    timestamp: n(quote.quoteTime) ?? now,
+    source: 'schwab' as const,
+    regularPrice: regular,
+    regularChange: n(quote.netChange) ?? (prev ? regular - prev : null),
+    regularChangePercent: n(quote.netPercentChange) ?? (prev ? ((regular - prev) / prev) * 100 : null),
+    previousClose: prev,
+    preMarketPrice: null, preMarketChange: null, preMarketChangePercent: null,
+    postMarketPrice: null, postMarketChange: null, postMarketChangePercent: null,
+  };
+  if (extPrice && extPrice > 0 && session !== 'regular') {
+    const chg = extPrice - regular, pct = regular ? (chg / regular) * 100 : 0;
+    const slot = session === 'pre' ? 'preMarket' : session === 'post' ? 'postMarket' : null;
+    if (slot) { body[`${slot}Price`] = extPrice; body[`${slot}Change`] = chg; body[`${slot}ChangePercent`] = pct; }
+    else { body.overnightPrice = extPrice; body.overnightChange = chg; body.overnightChangePercent = pct; }
+    if (prepost) body.price = extPrice;
+  }
+  return body;
+};
+
+/** Moomoo off: Schwab answers quotes, candles and option chains for any symbol; everything else says so (no Yahoo, no OpenD) */
+export function withSchwabOnly(client: SchwabClient): RouteFn {
+  const no = (error: string): ApiResult => ({ status: 503, body: { error } });
+  const names = new Map<string, string>();
+  return async (p, query) => {
+    const name = p.replace(/^\/+|\/+$/g, '');
+    if (!client.connected) return no('Schwab: not connected (Data menu > Schwab login)');
+    try {
+      if (name === 'quote') {
+        const sym = toSchwabSymbol(query.symbol);
+        if (!sym) return no(`Schwab has no quote for ${query.symbol}`);
+        const j = await client.get('/quotes', { symbols: sym, fields: 'quote,reference,extended' });
+        const b = stockBody(query.symbol!.trim(), j?.[sym], query.prepost === 'true');
+        return b ? { status: 200, body: b, cacheSeconds: 1 } : no(`Schwab returned no price for ${query.symbol}`);
+      }
+      if (name === 'quotes') {
+        const asked = [...new Set((query.symbols ?? '').split(',').map((x) => x.trim()).filter(Boolean))];
+        const map = new Map<string, string>(); // schwab symbol -> app symbol
+        for (const a of asked) { const s = toSchwabSymbol(a); if (s) map.set(s, a); }
+        const quotes: any[] = [];
+        const keys = [...map.keys()];
+        for (let i = 0; i < keys.length; i += 100) {
+          const j = await client.get('/quotes', { symbols: keys.slice(i, i + 100).join(','), fields: 'quote,reference,extended' });
+          for (const k of keys.slice(i, i + 100)) {
+            const b = stockBody(map.get(k)!, j?.[k], false);
+            if (!b) continue;
+            quotes.push({ symbol: map.get(k), name: b.name ?? names.get(k) ?? '', price: b.regularPrice, change: b.regularChange, changePercent: b.regularChangePercent, marketState: b.marketState, preMarketPrice: b.preMarketPrice, preMarketChangePercent: b.preMarketChangePercent, postMarketPrice: b.postMarketPrice, postMarketChangePercent: b.postMarketChangePercent, overnightPrice: b.overnightPrice ?? null, overnightChangePercent: b.overnightChangePercent ?? null, source: 'schwab' });
+          }
+        }
+        return { status: 200, body: { quotes, missing: asked.filter((a) => !quotes.some((q) => q.symbol === a)) }, cacheSeconds: 2 };
+      }
+      if (name === 'chart') {
+        const sym = toSchwabSymbol(query.symbol);
+        if (!sym) return no(`Schwab has no candles for ${query.symbol}`);
+        const ov = { added: 0 };
+        const bars = await schwabCandles(client, sym, query.interval ?? '5m', query.range ?? '1d', query.prepost === 'true', Date.now(), ov);
+        if (!bars.length) return no(`Schwab returned no candles for ${query.symbol}`);
+        return { status: 200, body: { symbol: query.symbol, bars, source: ov.added ? 'schwab+futures' : 'schwab', ...(ov.added ? { overlay: `${FUTURES[sym].name} futures` } : {}) }, cacheSeconds: 1 };
+      }
+      if (name === 'options' || name === 'options/expirations') {
+        const sym = toSchwabSymbol(query.symbol);
+        if (!sym || sym.startsWith('/')) return no(`Schwab has no options for ${query.symbol}`);
+        const ex = await client.get('/expirationchain', { symbol: sym });
+        const dates: string[] = (ex?.expirationList ?? []).map((x: any) => String(x.expirationDate)).filter(Boolean).sort();
+        if (name === 'options/expirations') return { status: 200, body: { expirations: dates, source: 'schwab' }, cacheSeconds: 60 };
+        const expiry = query.date && dates.includes(query.date.slice(0, 10)) ? query.date.slice(0, 10) : dates.find((d) => d >= etDay(Date.now())) ?? dates[0];
+        if (!expiry) return no(`Schwab lists no option expirations for ${query.symbol}`);
+        const j = await client.get('/chains', { symbol: sym, contractType: 'ALL', strikeCount: 80, fromDate: expiry, toDate: expiry, includeUnderlyingQuote: true });
+        const spot = n(j?.underlyingPrice) ?? n(j?.underlying?.last) ?? 0;
+        return { status: 200, body: { chains: [{ expirationDate: expiry, calls: toChainRows(j?.callExpDateMap, spot, true, expiry), puts: toChainRows(j?.putExpDateMap, spot, false, expiry), spot: spot || undefined }], source: 'schwab' }, cacheSeconds: 4 };
+      }
+      if (name === 'name') {
+        const t = (query.symbol ?? '').trim().toUpperCase();
+        const j = await client.get('/quotes', { symbols: t, fields: 'reference' });
+        const d = j?.[t]?.reference?.description;
+        return typeof d === 'string' ? { status: 200, body: { symbol: t, name: tidyName(d) }, cacheSeconds: 3600 } : no('no name available');
+      }
+    } catch (e) {
+      client.lastError = errText(e);
+      return no(`Schwab: ${client.lastError}`);
+    }
+    return no(`${name || 'this'} data is not offered while only Schwab is selected (turn Moomoo on in the Data menu for scans, lists and politician trades)`);
+  };
+}
