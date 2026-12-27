@@ -79,7 +79,8 @@ export interface PoliticiansResult {
   body: unknown
 }
 
-export const createPoliticiansRoute = (apiKey: string | undefined, cacheDir: string) => {
+export const createPoliticiansRoute = (key: string | undefined | (() => string | undefined), cacheDir: string, where = 'Add ALPHAVANTAGE_API_KEY=your_key to .env.local and restart npm run dev.') => {
+  const keyNow = () => (typeof key === 'function' ? key() : key)
   const dir = join(cacheDir, 'politicians')
   const usageFile = join(dir, '_usage.json')
 
@@ -115,7 +116,7 @@ export const createPoliticiansRoute = (apiKey: string | undefined, cacheDir: str
 
   const fetchAv = async (params: string): Promise<{ ok: true; json: any } | { ok: false; message: string }> => {
     countCall()
-    const url = `https://www.alphavantage.co/query?${params}&apikey=${encodeURIComponent(apiKey ?? '')}`
+    const url = `https://www.alphavantage.co/query?${params}&apikey=${encodeURIComponent(keyNow() ?? '')}`
     const res = await fetch(url, { signal: AbortSignal.timeout(60_000) })
     const json: any = await res.json()
     return { ok: true, json }
@@ -127,9 +128,9 @@ export const createPoliticiansRoute = (apiKey: string | undefined, cacheDir: str
     const file = join(dir, '_roster.json')
     const cached = readJson<{ fetchedAt: number; politicians: RosterEntry[] }>(file)
     if (cached && Date.now() - cached.fetchedAt < ROSTER_MS) return { status: 200, body: { ...cached, cached: true } }
-    if (!apiKey) {
+    if (!keyNow()) {
       if (cached) return { status: 200, body: { ...cached, cached: true, stale: true } }
-      return { status: 400, body: { error: 'Add ALPHAVANTAGE_API_KEY=your_key to .env.local and restart npm run dev to search by politician.' } }
+      return { status: 400, body: { error: `Searching by politician needs a free Alpha Vantage key. ${where}` } }
     }
     try {
       const r = await fetchAv('function=POLITICIAN_METADATA')
@@ -179,9 +180,9 @@ export const createPoliticiansRoute = (apiKey: string | undefined, cacheDir: str
     // a sweep over many symbols asks for cache only, so it never spends the daily allowance
     if (query.cacheOnly === '1') return { status: 200, body: { symbol, bioguideId: bio, source: 'Alpha Vantage', skipped: true, trades: cached?.trades ?? [], fetchedAt: cached?.fetchedAt ?? 0, total: cached?.total ?? 0, callsToday: callsToday() } }
 
-    if (!apiKey) {
-      if (cached) return reply(cached, { cached: true, stale: true, note: 'No ALPHAVANTAGE_API_KEY set: showing saved data' })
-      return { status: 400, body: { error: 'Add ALPHAVANTAGE_API_KEY=your_key to .env.local and restart npm run dev. Get a free key at alphavantage.co/support/#api-key' } }
+    if (!keyNow()) {
+      if (cached) return reply(cached, { cached: true, stale: true, note: 'No Alpha Vantage key set: showing saved data' })
+      return { status: 400, body: { error: `${where} Get a free key at alphavantage.co/support/#api-key` } }
     }
 
     try {

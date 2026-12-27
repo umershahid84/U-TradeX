@@ -1,5 +1,6 @@
 import { rememberName } from '../utils/symbolInfo';
 import axios from 'axios';
+import { apiTarget } from '../cloud/bridge';
 import { ChartData, MarketFearGreed } from '../types';
 import { closeTime } from '../utils/marketCalendar';
 import { etClock } from '../utils/lateDay';
@@ -146,7 +147,8 @@ export class RealMarketDataService {
   // Vercel in production and by Vite in dev. Browsers cannot call Yahoo directly.
   private async apiGet<T>(path: string, params: Record<string, string>, timeout = 15000, retried = false): Promise<T> {
     try {
-      const response = await axios.get<T>(`/api/${path}`, { params, timeout });
+      const { url, headers } = apiTarget(path);
+      const response = await axios.get<T>(url, { params, timeout, headers });
       if (!response.data || typeof response.data !== 'object') {
         throw new Error('Market data server is not running (try again shortly)');
       }
@@ -397,7 +399,8 @@ export class RealMarketDataService {
     if (typeof EventSource === 'undefined') return () => undefined;
     let es: EventSource | null = null;
     try {
-      es = new EventSource(`/api/stream?${new URLSearchParams(params).toString()}`);
+      const { url, token } = apiTarget('stream');
+      es = new EventSource(`${url}?${new URLSearchParams(token ? { ...params, token } : params).toString()}`);
     } catch {
       return () => undefined;
     }

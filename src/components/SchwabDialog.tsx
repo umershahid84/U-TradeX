@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { apiFetch, bridgeMode } from '../cloud/bridge';
+import { BridgeDialog } from '../cloud/BridgeDialog';
 import './SchwabDialog.css';
 
 interface Status {
@@ -16,7 +18,7 @@ interface Status {
 }
 
 const call = async (sub: string, body?: object): Promise<any> => {
-  const r = await fetch(`/api/schwab/${sub}`, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined);
+  const r = await apiFetch(sub === 'sources' ? sub : `schwab/${sub}`, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined);
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || `Request failed (${r.status})`);
   return j;
@@ -31,13 +33,14 @@ interface SrcView {
 export const SchwabButton: React.FC = () => {
   const [open, setOpen] = useState(false);
   const [dlg, setDlg] = useState(false);
+  const [br, setBr] = useState(false);
   const [st, setSt] = useState<Status | null>(null);
   const [src, setSrc] = useState<SrcView | null>(null);
   const [err, setErr] = useState('');
   const ref = React.useRef<HTMLDivElement | null>(null);
   const refresh = useCallback(() => {
     call('status').then(setSt).catch(() => setSt(null));
-    call('../sources').then(setSrc).catch(() => setSrc(null));
+    call('sources').then(setSrc).catch(() => setSrc(null));
   }, []);
   useEffect(() => {
     refresh();
@@ -58,7 +61,7 @@ export const SchwabButton: React.FC = () => {
   const choose = async (patch: { moomoo?: boolean; schwab?: boolean }) => {
     setErr('');
     try {
-      const j = await call('../sources', patch);
+      const j = await call('sources', patch);
       setSrc(j);
       // quotes, candles and the live stream restart on the new source
       setTimeout(() => window.location.reload(), 300);
@@ -76,22 +79,24 @@ export const SchwabButton: React.FC = () => {
           <h5>Data sources</h5>
           <label className={`sch-opt ${src && !src.moomoo.available ? 'off' : ''}`}>
             <input type="checkbox" checked={mOn} disabled={!src} onChange={(e) => choose({ moomoo: e.target.checked })} />
-            <span>Moomoo API<small>{!src ? '…' : !src.moomoo.available ? 'not set up on this computer (OpenD)' : src.moomoo.connected ? 'OpenD connected' : 'OpenD not reachable right now'}</small></span>
+            <span>Moomoo API<small>{!src ? '…' : !src.moomoo.available ? (bridgeMode ? 'OpenD is not running on this computer' : 'not set up on this computer (OpenD)') : src.moomoo.connected ? 'OpenD connected' : 'OpenD not reachable right now'}</small></span>
           </label>
           <label className={`sch-opt ${src && !src.schwab.available ? 'off' : ''}`}>
             <input type="checkbox" checked={sOn} disabled={!src} onChange={(e) => choose({ schwab: e.target.checked })} />
             <span>Schwab API<small>{!src ? '…' : src.schwab.connected ? `logged in${st.daysLeft !== null ? `, ${st.daysLeft < 1 ? 'under a day' : `${Math.floor(st.daysLeft)} days`} left` : ''}` : st.expired ? 'login lapsed: log in again' : st.configured ? 'not logged in' : 'not set up'}</small></span>
           </label>
           <div className="sch-explain">
-            {mOn && sOn ? 'Both: Moomoo for stocks and options, Schwab for indices, overnight index futures and company names.' : sOn ? 'Schwab only: quotes, candles and option chains for every symbol come from Schwab. Scans, Moomoo lists and politician trades need Moomoo.' : mOn ? 'Moomoo only: index prices are not available from Moomoo (SPX is implied from its options).' : ''}
+            {mOn && sOn ? 'Both: Moomoo for stocks and options, Schwab for indices, overnight index futures and company names.' : sOn ? 'Schwab only: quotes, candles and option chains for every symbol come from Schwab. Only the ready-made Moomoo stock lists need Moomoo.' : mOn ? 'Moomoo only: index prices are not available from Moomoo (SPX is implied from its options).' : ''}
           </div>
           {err && <div className="sch-menu-err">{err}</div>}
           <button type="button" role="menuitem" onClick={() => { setOpen(false); setDlg(true); }}>
             🔑 Schwab login &amp; keys…
             <small>{st.connected ? 'Renew the login or change the keys' : 'Set up or log in'}</small>
           </button>
+          {bridgeMode && <button type="button" role="menuitem" onClick={() => { setOpen(false); setBr(true); }}>Data bridge…<small>Connection to this computer, Alpha Vantage key</small></button>}
         </div>
       )}
+      {br && <BridgeDialog onClose={() => setBr(false)} />}
       {dlg && <SchwabDialog st={st} onClose={() => { setDlg(false); refresh(); }} onChange={setSt} />}
     </div>
   );
@@ -143,10 +148,10 @@ const SchwabDialog: React.FC<{ st: Status; onClose: () => void; onChange: (s: St
     <div className="sch-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="sch-dialog" role="dialog" aria-label="Schwab connection">
         <div className="sch-head">
-          <h3>Schwab: index prices &amp; candles</h3>
+          <h3>Schwab market data</h3>
           <button type="button" className="sch-x" onClick={onClose} aria-label="Close">×</button>
         </div>
-        <p className="sch-lead">Moomoo's API does not price US indices, so SPX, NDX, DJI, Nasdaq Composite, Russell 2000 and VIX come from Schwab (read-only market data) while it is connected. Everything else stays on Moomoo.</p>
+        <p className="sch-lead">Read-only market data from your own Schwab developer app: stocks, options and US indices (SPX, NDX, DJI, Nasdaq Composite, Russell 2000, VIX). With Moomoo also on, Moomoo serves stocks and options and Schwab the indices. No orders can be sent.</p>
 
         <div className={`sch-status ${st.connected ? 'ok' : st.expired ? 'warn' : ''}`}>
           {st.connected
@@ -158,7 +163,7 @@ const SchwabDialog: React.FC<{ st: Status; onClose: () => void; onChange: (s: St
         </div>
 
         <h4>1. App key and secret {st.configured && <small>(saved: {st.appKeyHint})</small>}</h4>
-        <p className="sch-help">From your app at developer.schwab.com (status "Ready For Use"). Type them here: they are stored in <code>data/schwab.json</code> on this computer only. Its callback URL must match the one below exactly.</p>
+        <p className="sch-help">From your app at developer.schwab.com (status "Ready For Use"). Type them here: they are stored in <code>{bridgeMode ? '.u-tradex/schwab.json in your user folder' : 'data/schwab.json'}</code> on this computer only{bridgeMode ? ', by the data bridge. This site and its database never receive them' : ''}. Its callback URL must match the one below exactly.</p>
         <div className="sch-grid">
           <label>App key<input value={key} onChange={(e) => setKey(e.target.value)} placeholder={st.configured ? 'leave empty to keep the saved key' : ''} autoComplete="off" spellCheck={false} /></label>
           <label>App secret<input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={st.configured ? 'leave empty to keep the saved secret' : ''} autoComplete="new-password" /></label>

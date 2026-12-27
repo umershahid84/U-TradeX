@@ -1,3 +1,4 @@
+import { apiFetch } from '../cloud/bridge';
 /** Names and logos for ticker symbols */
 
 const INDEX_NAMES: Record<string, string> = {
@@ -45,7 +46,7 @@ export const requestFullName = (symbol: string): void => {
   const s = clean(symbol);
   if (!hasLogo(s) || full[s] || asked.has(s)) return;
   asked.add(s);
-  fetch(`/api/name?symbol=${encodeURIComponent(s)}`)
+  apiFetch(`name?symbol=${encodeURIComponent(s)}`)
     .then((r) => (r.ok ? r.json() : null))
     .then((j) => {
       if (j?.name) {

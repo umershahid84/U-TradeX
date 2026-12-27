@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { apiTarget } from '../cloud/bridge';
 
 export interface PoliticianTrade {
   chamber: string;
@@ -57,7 +58,8 @@ export async function fetchPoliticianTrades(
   const hit = memory.get(key);
   if (hit && !opts.refresh && Date.now() - hit.at < MEMORY_MS) return hit.data;
   try {
-    const res = await axios.get<PoliticiansData>('/api/politicians', {
+    const res = await axios.get<PoliticiansData>(apiTarget('politicians').url, {
+      headers: apiTarget('politicians').headers,
       params: { ...(opts.bioguideId ? { bioguide_id: opts.bioguideId } : { symbol }), ...(opts.refresh ? { refresh: '1' } : {}), ...(opts.cacheOnly ? { cacheOnly: '1' } : {}) },
       timeout: 60000,
     });
@@ -103,7 +105,7 @@ let rosterCache: RosterEntry[] | null = null;
 export async function fetchRoster(): Promise<RosterEntry[]> {
   if (rosterCache) return rosterCache;
   try {
-    const res = await axios.get<{ politicians: RosterEntry[] }>('/api/politicians/list', { timeout: 60000 });
+    const res = await axios.get<{ politicians: RosterEntry[] }>(apiTarget('politicians/list').url, { headers: apiTarget('politicians/list').headers, timeout: 60000 });
     if (!res.data || !Array.isArray(res.data.politicians)) throw new Error('unavailable');
     rosterCache = res.data.politicians;
     return rosterCache;

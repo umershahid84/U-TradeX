@@ -5,7 +5,7 @@
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "tsc && vite build && node scripts/build-bridge.mjs",
     "preview": "vite preview",
     "app": "electron electron/main.cjs",
     "app:exe": "electron-builder --win portable --x64"
@@ -31,6 +31,7 @@
     "@vitejs/plugin-react": "^5.1.2",
     "electron": "^45.6.2",
     "electron-builder": "^26.18.0",
+    "esbuild": "^0.27.0",
     "moomoo-api": "^10.12.7208",
     "vite": "^7.3.0"
   },

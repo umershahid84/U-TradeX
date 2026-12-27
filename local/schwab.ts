@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import https from 'node:https';
 import { sessionAt } from '../src/utils/marketSessions';
+import { SCAN_UNIVERSE } from '../api/_lib/universe';
 
 type Query = Record<string, string | undefined>;
 interface ApiResult { status: number; body: unknown; cacheSeconds?: number }
@@ -42,6 +43,13 @@ interface Stored {
 }
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+type Params = Record<string, string | number | boolean | undefined>;
+const MAX_PER_MINUTE = 110;
+const BULK_GAP_MS = 60_000 / 65;
+/** How long an answer is reused, by endpoint */
+const TTL: Record<string, number> = { '/quotes': 1200, '/pricehistory': 8000, '/chains': 4000, '/expirationchain': 10 * 60_000 };
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export class SchwabClient {
   private s: Stored = {};
@@ -147,7 +155,13 @@ export class SchwabClient {
     }
   }
 
-  private async accessToken(): Promise<string> {
+  private refreshing: Promise<string> | null = null;
+  /** Requests that arrive together share one token renewal (Schwab may refuse the second of two) */
+  private accessToken(): Promise<string> {
+    return (this.refreshing ??= this.renewToken().finally(() => { this.refreshing = null; }));
+  }
+
+  private async renewToken(): Promise<string> {
     if (!this.connected) throw new Error(this.s.refresh ? 'Schwab login expired: reconnect it on the Schwab screen' : 'Schwab is not connected');
     if (this.s.access && (this.s.accessExp ?? 0) > Date.now()) return this.s.access;
     try {
@@ -171,10 +185,55 @@ export class SchwabClient {
     }
   }
 
-  async get(pathname: string, params: Record<string, string | number | boolean | undefined> = {}): Promise<any> {
+  private sent: number[] = [];
+  private nextBulk = 0;
+  /** Schwab allows about 120 requests a minute for each app: stay under it. Scans and backtests are spaced out so live prices keep their share. */
+  private async slot(bulk: boolean) {
+    if (bulk) {
+      const at = Math.max(Date.now(), this.nextBulk);
+      this.nextBulk = at + BULK_GAP_MS;
+      if (at > Date.now()) await wait(at - Date.now());
+    }
+    for (;;) {
+      const now = Date.now();
+      this.sent = this.sent.filter((t) => now - t < 60_000);
+      if (this.sent.length < MAX_PER_MINUTE) break;
+      await wait(this.sent[0] + 60_000 - now + 20);
+    }
+    this.sent.push(Date.now());
+  }
+
+  private cache = new Map<string, { until: number; value: Promise<any> }>();
+  /** The same question asked again within moments (several panels, a one-second poll) is answered once */
+  async get(pathname: string, params: Params = {}, bulk = false): Promise<any> {
+    const key = `${pathname}?${JSON.stringify({ ...params, startDate: Math.round(Number(params.startDate ?? 0) / 3_600_000), endDate: 0 })}`;
+    const now = Date.now();
+    const hit = this.cache.get(key);
+    if (hit && hit.until > now) return hit.value;
+    const value = this.request(pathname, params, bulk);
+    const entry = { until: Infinity, value };
+    this.cache.set(key, entry);
+    try {
+      const v = await value;
+      entry.until = Date.now() + (TTL[pathname] ?? 0);
+      return v;
+    } catch (e) {
+      this.cache.delete(key);
+      throw e;
+    } finally {
+      if (this.cache.size > 150) for (const [k, c] of this.cache) if (c.until <= Date.now() || this.cache.size > 300) this.cache.delete(k);
+    }
+  }
+
+  private async request(pathname: string, params: Params, bulk: boolean, retried = false): Promise<any> {
+    await this.slot(bulk);
     const token = await this.accessToken();
     const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)])).toString();
     const r = await this.fetcher(`${API}/marketdata/v1${pathname}${qs ? `?${qs}` : ''}`, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
+    if (r.status === 429 && !retried) {
+      await wait(5000);
+      return this.request(pathname, params, bulk, true);
+    }
     if (r.status === 401) {
       this.s.accessExp = 0;
       throw new Error('Schwab refused the request (401): reconnect on the Schwab screen');
@@ -324,7 +383,7 @@ export const overlayFutures = (idx: Bar[], fut: Bar[], ms: number): { bars: Bar[
   return { bars: [...idx, ...extra].sort((a, b) => a.time - b.time), added: extra.length };
 };
 
-export const schwabCandles = async (client: SchwabClient, sym: string, interval: string, range: string, prepost: boolean, now = Date.now(), overlay?: { added: number }): Promise<Bar[]> => {
+export const schwabCandles = async (client: SchwabClient, sym: string, interval: string, range: string, prepost: boolean, now = Date.now(), overlay?: { added: number }, bulk = false): Promise<Bar[]> => {
   const spec = FREQ[interval];
   if (!spec) throw new Error(`Schwab has no ${interval} candles`);
   const j = await client.get('/pricehistory', {
@@ -334,7 +393,7 @@ export const schwabCandles = async (client: SchwabClient, sym: string, interval:
     startDate: now - rangeDays(range, now) * 86_400_000,
     endDate: now,
     needExtendedHoursData: prepost && spec.type === 'minute',
-  });
+  }, bulk);
   let bars: Bar[] = (j?.candles ?? [])
     .filter((c: any) => n(c.open) !== null && n(c.close) !== null && n(c.datetime) !== null)
     .map((c: any) => ({ time: c.datetime, open: c.open, high: c.high, low: c.low, close: c.close, volume: n(c.volume) ?? 0 }));
@@ -625,7 +684,7 @@ export function withSchwabOnly(client: SchwabClient): RouteFn {
         const sym = toSchwabSymbol(query.symbol);
         if (!sym) return no(`Schwab has no candles for ${query.symbol}`);
         const ov = { added: 0 };
-        const bars = await schwabCandles(client, sym, query.interval ?? '5m', query.range ?? '1d', query.prepost === 'true', Date.now(), ov);
+        const bars = await schwabCandles(client, sym, query.interval ?? '5m', query.range ?? '1d', query.prepost === 'true', Date.now(), ov, query.yahoo === '1');
         if (!bars.length) return no(`Schwab returned no candles for ${query.symbol}`);
         return { status: 200, body: { symbol: query.symbol, bars, source: ov.added ? 'schwab+futures' : 'schwab', ...(ov.added ? { overlay: `${FUTURES[sym].name} futures` } : {}) }, cacheSeconds: 1 };
       }
@@ -641,6 +700,53 @@ export function withSchwabOnly(client: SchwabClient): RouteFn {
         const spot = n(j?.underlyingPrice) ?? n(j?.underlying?.last) ?? 0;
         return { status: 200, body: { chains: [{ expirationDate: expiry, calls: toChainRows(j?.callExpDateMap, spot, true, expiry), puts: toChainRows(j?.putExpDateMap, spot, false, expiry), spot: spot || undefined }], source: 'schwab' }, cacheSeconds: 4 };
       }
+      if (name === 'optionquotes') {
+        const wanted = (query.contracts ?? '').split(',').map((c) => c.trim()).filter(Boolean).slice(0, 40);
+        const byChain = new Map<string, { sym: string; date: string }>();
+        const parts = wanted.map((key) => {
+          const [s, date, strike, type] = key.split('|');
+          const sym = toSchwabSymbol(s);
+          if (sym && /^\d{4}-\d{2}-\d{2}$/.test(date ?? '')) byChain.set(`${sym}|${date}`, { sym, date });
+          return { key, chain: `${sym}|${date}`, date, strike: Number(strike), call: type !== 'put' };
+        });
+        const chains = new Map<string, any>();
+        await Promise.all([...byChain].map(async ([k, c]) => {
+          // one bad contract must not take the others with it
+          try { chains.set(k, await client.get('/chains', { symbol: c.sym, contractType: 'ALL', fromDate: c.date, toDate: c.date })); } catch (e) { client.lastError = errText(e); }
+        }));
+        const quotes = parts.flatMap((c) => {
+          const j = chains.get(c.chain);
+          const row = toChainRows(c.call ? j?.callExpDateMap : j?.putExpDateMap, 0, c.call, c.date).find((x) => Math.abs(x.strike - c.strike) < 0.001);
+          if (!row) return [];
+          const mark = row.bid > 0 && row.ask > 0 ? (row.bid + row.ask) / 2 : row.lastPrice;
+          return [{ key: c.key, bid: row.bid, ask: row.ask, last: row.lastPrice, mark, iv: row.impliedVolatility }];
+        });
+        return { status: 200, body: { quotes, source: 'schwab' }, cacheSeconds: 2 };
+      }
+      if (name === 'scan') {
+        const extra = (query.symbols ?? '').split(',').map((x) => x.trim().toUpperCase()).filter(Boolean);
+        const map = new Map<string, string>();
+        for (const a of new Set([...SCAN_UNIVERSE, ...extra])) { const s = toSchwabSymbol(a); if (s && !s.startsWith('$') && !s.startsWith('/')) map.set(s, a); }
+        const keys = [...map.keys()];
+        const session = sessionAt(Date.now());
+        const rows: any[] = [];
+        for (let i = 0; i < keys.length; i += 150) {
+          const j = await client.get('/quotes', { symbols: keys.slice(i, i + 150).join(','), fields: 'quote,reference,extended,fundamental' });
+          for (const k of keys.slice(i, i + 150)) {
+            const b = stockBody(map.get(k)!, j?.[k], true);
+            if (!b) continue;
+            const open = n(j[k].quote?.openPrice), vol = n(j[k].quote?.totalVolume), avg = n(j[k].fundamental?.avg10DaysVolume);
+            const live = session === 'regular';
+            rows.push({
+              symbol: map.get(k), name: b.name ?? '', price: b.price, prevClose: b.previousClose,
+              gapPct: live ? (open && b.previousClose ? (open / b.previousClose - 1) * 100 : null) : b.price !== b.regularPrice ? (b.price / b.regularPrice - 1) * 100 : null,
+              dayPct: b.regularChangePercent, volumeRatio: live && vol && avg ? vol / avg : null, volume: vol, session: b.marketState, source: 'schwab',
+            });
+          }
+        }
+        if (!rows.length) return no('Schwab returned no quotes for the scan');
+        return { status: 200, body: { rows, universe: map.size, source: 'schwab' }, cacheSeconds: 5 };
+      }
       if (name === 'name') {
         const t = (query.symbol ?? '').trim().toUpperCase();
         const j = await client.get('/quotes', { symbols: t, fields: 'reference' });
@@ -651,6 +757,6 @@ export function withSchwabOnly(client: SchwabClient): RouteFn {
       client.lastError = errText(e);
       return no(`Schwab: ${client.lastError}`);
     }
-    return no(`${name || 'this'} data is not offered while only Schwab is selected (turn Moomoo on in the Data menu for scans, lists and politician trades)`);
+    return no(`${name || 'this'} data is not offered while only Schwab is selected (turn Moomoo on in the Data menu for Moomoo's own stock lists)`);
   };
 }

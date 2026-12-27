@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react';
 import { Navbar } from './components/Navbar';
 import { TradingChart } from './components/TradingChart';
 import { TradingPanel } from './components/TradingPanel';
@@ -29,6 +29,9 @@ import { TickerLogo } from './components/TickerLogo';
 import { FullName } from './components/FullName';
 import { LayoutMenu } from './components/LayoutMenu';
 import { SchwabButton } from './components/SchwabDialog';
+import { cloudOn } from './cloud/config';
+import { bridgeMode } from './cloud/bridge';
+import { ConnectButton } from './cloud/BridgeDialog';
 import { LeftNav } from './components/LeftNav';
 import type { ChartUiCommand, ChartUiState } from './components/TradingChart';
 import type { Rects } from './utils/gridLayout';
@@ -50,6 +53,7 @@ import { TimeFrame, TimeRange, ChartData, FearGreedData, MarketFearGreed, TakePr
 import './App.css';
 import './largeScreen.css';
 
+const AccountMenu = lazy(() => import('./cloud/AccountMenu'));
 const marketData = RealMarketDataService.getInstance();
 
 // The whole-app workspace: arrangements of the four panels on a 12-column grid that is 24 rows tall
@@ -1118,8 +1122,10 @@ function App() {
         <div className="navbar-widgets">
           <FearGreedChip market={marketFearGreed} onClick={openSentiment} />
           <PortfolioBar account={account} available={available} onReset={resetAccount} />
+          {bridgeMode && <ConnectButton />}
           <SchwabButton />
           {<LayoutMenu showLayout={!isMobile} preset={wsPreset} onPreset={setWsPreset} locked={wsLocked} onLock={setWsLocked} onReset={() => setWsReset((n) => n + 1)} />}
+          {cloudOn && <Suspense fallback={null}><AccountMenu /></Suspense>}
         </div>
       </Navbar>
 

@@ -1,8 +1,13 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { RealMarketDataService } from '../services/realMarketData';
 import { BtParams, BtTrade, DEFAULT_BT, backtestSymbol, btStats } from '../utils/backtest';
 import { NASDAQ_100, SP_500 } from '../utils/universes';
+import { useSession } from '../cloud/session';
+import type { BtRun } from '../cloud/backtests';
 import './Backtest.css';
+
+// saved runs exist only for a signed-in user, so their code is loaded only then
+const cloud = () => import('../cloud/backtests');
 
 const SETS: { id: string; label: string; list: string[] }[] = [
   { id: 'top30', label: 'Top 30 Nasdaq-100', list: NASDAQ_100.slice(0, 30) },
@@ -38,6 +43,21 @@ export const Backtest: React.FC = () => {
   const [trades, setTrades] = useState<BtTrade[] | null>(null);
   const [failed, setFailed] = useState(0);
   const stop = useRef(false);
+  const session = useSession();
+  const [runs, setRuns] = useState<BtRun[] | null>(null);
+  const [runMsg, setRunMsg] = useState('');
+  const say = (e: unknown) => setRunMsg(e instanceof Error ? e.message : String(e));
+  useEffect(() => { if (session) cloud().then((c) => c.listRuns()).then(setRuns).catch(say); }, [session]);
+  const openRun = async (r: BtRun) => {
+    setRunMsg('');
+    try {
+      const t = await (await cloud()).loadTrades(r.id);
+      setP(r.params); setSetId(SETS.find((s) => s.label === r.symbols)?.id ?? 'top30'); setFailed(r.stats.failed ?? 0); setTrades(t);
+    } catch (e) { say(e); }
+  };
+  const removeRun = async (r: BtRun) => {
+    try { await (await cloud()).deleteRun(r.id); setRuns((v) => v?.filter((x) => x.id !== r.id) ?? null); } catch (e) { say(e); }
+  };
   const up = (patch: Partial<BtParams>) => setP((v) => ({ ...v, ...patch }));
 
   const run = async () => {
@@ -61,6 +81,13 @@ export const Backtest: React.FC = () => {
     };
     await Promise.all([worker(), worker(), worker()]);
     setFailed(bad); setTrades(all); setRunning(false);
+    // a stopped or empty run says nothing about the settings, so it is not kept
+    if (!session || stop.current || bad === list.length) return;
+    try {
+      const saved = await (await cloud()).saveRun(SETS.find((s) => s.id === setId)!.label, p, { ...btStats(all), failed: bad }, all);
+      setRuns((v) => [saved, ...(v ?? [])]);
+      setRunMsg('');
+    } catch (e) { setRunMsg(`This run was not saved: ${e instanceof Error ? e.message : String(e)}`); }
   };
 
   const st = trades ? btStats(trades) : null;
@@ -123,6 +150,22 @@ export const Backtest: React.FC = () => {
           )}
           {failed > 0 && <p className="bt-note">{failed} symbols could not be loaded.</p>}
         </>
+      )}
+      {session && (
+        <div className="bt-runs">
+          <h4>My saved runs</h4>
+          {runMsg && <p className="bt-note" role="status">{runMsg}</p>}
+          {runs?.length === 0 && <p className="bt-note">Every finished run is saved here.</p>}
+          {runs?.map((r) => (
+            <div className="bt-run" key={r.id}>
+              <button type="button" disabled={running} onClick={() => void openRun(r)}>
+                {r.params.signal === 'airgap' ? 'Air Gap' : '5/12 curl'} · {r.symbols} · <span className={r.stats.avgPct >= 0 ? 'pos' : 'neg'}>{f(r.stats.avgPct, 3)}%</span> avg
+                <small>{new Date(r.created_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })} · {r.stats.n} trades · control {f(r.stats.mirrorAvgPct, 3)}%</small>
+              </button>
+              <button type="button" aria-label="Delete this run" title="Delete this run" onClick={() => void removeRun(r)}>✕</button>
+            </div>
+          ))}
+        </div>
       )}
       <p className="bt-note">Replays the signals on about 3 months (~59 trading days) of 5-minute candles from your data source, regular hours, entries 9:45–15:15 ET, exits at stop, target or the day's close (stop first when one candle touches both). Costs are a flat percent per trade. The settings are not tuned on this data, but it is a short, single-regime sample (with Moomoo as the only source it is shorter still: about the last 1000 candles, roughly 12 trading days of 5-minute candles): a good result here is not evidence of an edge, and a past result guarantees nothing. If the control side does about as well as the signal, the signal adds nothing.</p>
     </div>

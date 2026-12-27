@@ -858,7 +858,16 @@ npm install
 npm run dev
 ```
 
-Deploy by importing the repo into Vercel (Vite preset); no environment variables are needed.
+Deploy by importing the repo into Vercel (Vite preset); no environment variables are needed for a single-user copy with Yahoo data. For accounts, see [docs/HOSTING.md](docs/HOSTING.md).
+
+## Online version with accounts (optional)
+
+The app can be put on Vercel with sign-in: every user has their own paper account, settings and saved backtests (Supabase), and brings their
+own prices through a small data bridge on their own computer (their Schwab developer app or Moomoo). Schwab keys never leave that computer.
+Setup guide: [docs/HOSTING.md](docs/HOSTING.md). Without the two Supabase settings the app runs as before, without accounts.
+
+- `local/bridge.ts`: the data bridge; `npm run build` packs it into `dist/bridge/` · `local/apiRouter.ts`: the `/api` it shares with `npm run dev`
+- `src/cloud/`: sign-in, saving to the account, pairing · `supabase/schema.sql`: tables and access rules
 
 ## Look and text size
 
