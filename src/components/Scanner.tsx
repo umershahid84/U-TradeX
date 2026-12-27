@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { RealMarketDataService, ScanRow } from '../services/realMarketData';
+import { RealMarketDataService, ScanRow, type DataSource, sourceLabel } from '../services/realMarketData';
 import './Scanner.css';
 
 interface Props {
@@ -34,7 +34,7 @@ const tone = (n: number | null) => (n === null ? '' : n >= 0 ? 'up' : 'down');
 /** Market scanner: pre-market / after-hours / overnight gappers, volume surges and day movers across a liquid list plus your watchlist */
 export const Scanner: React.FC<Props> = ({ activeSymbol, onSelect }) => {
   const [rows, setRows] = useState<ScanRow[]>([]);
-  const [meta, setMeta] = useState<{ source: 'moomoo' | 'yahoo'; universe: number } | null>(null);
+  const [meta, setMeta] = useState<{ source: DataSource; universe: number } | null>(null);
   const [updatedAt, setUpdatedAt] = useState(0);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -108,7 +108,7 @@ export const Scanner: React.FC<Props> = ({ activeSymbol, onSelect }) => {
 
       <div className={`scan-source ${live ? 'live' : ''}`}>
         {meta
-          ? `${rows.length} of ${meta.universe} symbols · ${live ? 'Moomoo, live' : 'Yahoo, delayed'}${session ? ` · ${session.toLowerCase()}` : ''}${updatedAt ? ` · updated ${new Date(updatedAt).toLocaleTimeString()}` : ''}`
+          ? `${rows.length} of ${meta.universe} symbols · ${meta.source === 'yahoo' ? 'Yahoo, delayed' : `${sourceLabel(meta.source)}, live`}${session ? ` · ${session.toLowerCase()}` : ''}${updatedAt ? ` · updated ${new Date(updatedAt).toLocaleTimeString()}` : ''}`
           : loading ? 'Scanning…' : ''}
       </div>
 

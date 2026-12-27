@@ -190,7 +190,9 @@ export const buildPlan = (bars: ChartData[], opts: Partial<PlanOptions> = {}): A
 
   // volume check helper: the bar vs the 20 bars before it
   const volRatio = (i: number): number => {
-    const prev = bars.slice(Math.max(0, i - 20), i).map((b) => b.volume);
+    // against regular-hours candles only: pre-market volume is so thin that every candle after the open would look busy
+    const prev: number[] = [];
+    for (let k = i - 1; k >= 0 && prev.length < 20; k--) if (isRegular(k)) prev.push(bars[k].volume);
     const avg = prev.length ? prev.reduce((s, x) => s + x, 0) / prev.length : 0;
     return avg > 0 ? bars[i].volume / avg : 0;
   };
@@ -239,7 +241,8 @@ export const buildPlan = (bars: ChartData[], opts: Partial<PlanOptions> = {}): A
   const room = Math.abs(lv.t1 - entry);
   const rr = lv.risk > 0 ? room / lv.risk : 0;
 
-  const refIdx = breakIdx ?? n - 1;
+  // while waiting, read the last finished candle: the one still forming has only part of its volume
+  const refIdx = breakIdx ?? Math.max(0, lastClosed);
   const minutes = minutesOf(refIdx);
   const fmtTime = (i: number) => new Date(bars[i].time).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
   const checks: PlanCheck[] = [

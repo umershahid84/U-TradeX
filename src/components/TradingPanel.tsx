@@ -5,7 +5,10 @@ import './TradingPanel.css';
 interface TradingPanelProps {
   symbol: string;
   currentPrice: number;
+  /** Cash free for new trades */
   balance: number;
+  /** Shares held now (negative for a short) */
+  held: number;
   onPlaceOrder: (order: Omit<Order, 'id' | 'status' | 'timestamp'>, takeProfit?: number, stopLoss?: number, trailing?: TrailingStop) => void;
 }
 
@@ -13,6 +16,7 @@ export const TradingPanel: React.FC<TradingPanelProps> = ({
   symbol,
   currentPrice,
   balance,
+  held,
   onPlaceOrder,
 }) => {
   const [orderType, setOrderType] = useState<'market' | 'limit'>('market');
@@ -21,7 +25,7 @@ export const TradingPanel: React.FC<TradingPanelProps> = ({
   const [tp, setTp] = useState<string>('');
   const [sl, setSl] = useState<string>('');
   const [trail, setTrail] = useState<string>('');
-  const [limitPrice, setLimitPrice] = useState<string>(currentPrice.toFixed(2));
+  const [limitPrice, setLimitPrice] = useState<string>('');
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,7 +57,11 @@ export const TradingPanel: React.FC<TradingPanelProps> = ({
     setTrail('');
   };
 
-  const estimatedCost = parseFloat(quantity) * (orderType === 'market' ? currentPrice : parseFloat(limitPrice) || 0);
+  const px = orderType === 'market' ? currentPrice : parseFloat(limitPrice) || 0;
+  const n = parseInt(quantity) || 0;
+  const estimatedCost = n * px;
+  // shares that open a new position; the rest closes what is held, which needs no cash
+  const opening = Math.max(0, n - (side === 'buy' ? Math.max(0, -held) : Math.max(0, held)));
 
   return (
     <div className="trading-panel">
@@ -68,7 +76,10 @@ export const TradingPanel: React.FC<TradingPanelProps> = ({
         </button>
         <button
           className={orderType === 'limit' ? 'active' : ''}
-          onClick={() => setOrderType('limit')}
+          onClick={() => {
+            setOrderType('limit');
+            if (!limitPrice && currentPrice > 0) setLimitPrice(currentPrice.toFixed(2));
+          }}
         >
           Limit
         </button>
@@ -134,11 +145,11 @@ export const TradingPanel: React.FC<TradingPanelProps> = ({
             <span className="price">${currentPrice.toFixed(2)}</span>
           </div>
           <div className="summary-row">
-            <span>Estimated Cost:</span>
+            <span>Order value:</span>
             <span className="cost">${estimatedCost.toFixed(2)}</span>
           </div>
           <div className="summary-row">
-            <span>Available Balance:</span>
+            <span>Available cash:</span>
             <span className="balance">${balance.toFixed(2)}</span>
           </div>
         </div>
@@ -146,7 +157,7 @@ export const TradingPanel: React.FC<TradingPanelProps> = ({
         <button
           type="submit"
           className={`submit-btn ${side}`}
-          disabled={side === 'buy' && estimatedCost > balance}
+          disabled={!(currentPrice > 0) || (opening > 0 && opening * px > balance)}
         >
           Place {side === 'buy' ? 'BUY / LONG' : 'SELL / SHORT'} Order
         </button>

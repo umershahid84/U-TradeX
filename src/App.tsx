@@ -12,6 +12,8 @@ import { FearGreedIndicator } from './components/FearGreedIndicator';
 import { TPSLPanel } from './components/TPSLPanel';
 import { OptionsPanel } from './components/OptionsPanel';
 import { usePaperTrading } from './hooks/usePaperTrading';
+import { optionKey } from './utils/paperAccount';
+import { closeTime } from './utils/marketCalendar';
 import { usePriceAlerts } from './hooks/usePriceAlerts';
 import { Toasts } from './components/Toasts';
 import { LateDayChip } from './components/LateDayChip';
@@ -242,15 +244,20 @@ function App() {
 
   const {
     account,
+    available,
     placeOrder,
     cancelOrder,
     resetAccount,
     updatePositionPrices,
     buyOption,
     sellOption,
+    sellOptionByKey,
+    setOptionLevels,
     setOptionPremiums,
+    settleOptions,
     clearClosedTrades,
     fillPendingOrders,
+    heldQuantity,
   } = usePaperTrading();
 
   const { alerts, toasts, pushToast, addAlert, moveAlert, removeAlert, clearTriggered, check: checkAlerts, dismissToast } = usePriceAlerts();
@@ -303,10 +310,10 @@ function App() {
     let tpsl = tpslRef.current.get(symbol);
     if (!tpsl) return;
 
-    const position = account.positions.find((p) => p.symbol === symbol);
-    if (!position) return;
+    const held = heldQuantity(symbol);
+    if (!held) return;
 
-    const short = position.quantity < 0;
+    const short = held < 0;
 
     // Trailing stop: pull the stop along behind the price, never back the other way
     if (tpsl.trailing) {
@@ -330,23 +337,27 @@ function App() {
       symbol,
       type: 'market',
       side: short ? 'buy' : 'sell',
-      quantity: Math.abs(position.quantity),
+      quantity: Math.abs(held),
       price,
     });
-  }, [account.positions, placeOrder, updateTpsl]);
+  }, [heldQuantity, placeOrder, updateTpsl, pushToast]);
 
   // Every price tick: fill limit orders that were reached (arming their TP/SL / trailing stop), then check the exits
   const onTick = useCallback((sym: string, price: number) => {
-    fillPendingOrders(sym, price).forEach((o) => {
+    const { filled, refused } = fillPendingOrders(sym, price);
+    refused.forEach((o) => pushToast(`Limit ${o.side} cancelled`, `${o.quantity} ${o.symbol}: not enough available cash when the price was reached`, o.symbol));
+    filled.forEach((o) => {
       pushToast(`Limit ${o.side} filled`, `${o.quantity} ${o.symbol} @ $${o.price.toFixed(2)}`, o.symbol);
-      if (o.takeProfit !== undefined || o.stopLoss !== undefined || o.trailing) {
+      // levels belong to the position the order opened: selling part of a long must not arm a short's levels on it
+      const opened = Math.sign(heldQuantity(o.symbol)) === (o.side === 'buy' ? 1 : -1);
+      if (opened && (o.takeProfit !== undefined || o.stopLoss !== undefined || o.trailing)) {
         updateTpsl((m) =>
           m.set(o.symbol, { symbol: o.symbol, takeProfit: o.takeProfit, stopLoss: o.stopLoss, trailing: o.trailing })
         );
       }
     });
     checkTPSL(sym, price);
-  }, [fillPendingOrders, checkTPSL, updateTpsl, pushToast]);
+  }, [fillPendingOrders, heldQuantity, checkTPSL, updateTpsl, pushToast]);
 
   // Levels belong to an open position: forget them once it is closed
   useEffect(() => {
@@ -531,13 +542,27 @@ function App() {
   }, [heldSymbols]);
 
   // Real marks for the option contracts you hold, when the feed offers them (Moomoo); otherwise the model estimate stays
+  const optionsRef = useRef(account.options);
+  optionsRef.current = account.options;
   const heldContracts = account.options.map((o) => `${o.symbol}|${o.expiry}|${o.strike}|${o.type}`).join(',');
   useEffect(() => {
     if (!heldContracts) return;
     let cancelled = false;
     const poll = async () => {
       const quotes = await marketData.getOptionQuotes(heldContracts.split(','));
-      if (!cancelled && quotes.length) setOptionPremiums(quotes);
+      if (cancelled || !quotes.length) return;
+      setOptionPremiums(quotes);
+      // take-profit / stop-loss of an option: real quotes only, while options trade
+      if (sessionAt(Date.now()) !== 'regular') return;
+      for (const o of optionsRef.current) {
+        const mark = quotes.find((q) => q.key === optionKey(o))?.mark ?? 0;
+        if (!(mark > 0)) continue;
+        const tp = !!o.takeProfit && mark >= o.takeProfit;
+        const sl = !!o.stopLoss && mark <= o.stopLoss;
+        if ((tp || sl) && sellOptionByKey(optionKey(o), mark)) {
+          pushToast(`${tp ? '🎯 Option take profit' : '🛑 Option stop loss'} hit`, `Sold ${o.quantity} ${o.symbol} $${o.strike} ${o.type} at $${mark.toFixed(2)}`, o.symbol);
+        }
+      }
     };
     void poll();
     const id = setInterval(() => void poll(), 5000);
@@ -545,7 +570,30 @@ function App() {
       cancelled = true;
       clearInterval(id);
     };
-  }, [heldContracts, setOptionPremiums]);
+  }, [heldContracts, setOptionPremiums, sellOptionByKey, pushToast]);
+
+  // Options past their expiry are settled in cash against the closing price of that day (also ones that expired while the app was closed)
+  const settling = useRef(false);
+  useEffect(() => {
+    const run = async () => {
+      if (settling.current) return;
+      settling.current = true;
+      try {
+        const due = new Map(optionsRef.current.filter((o) => Date.now() >= closeTime(o.expiry) + 60_000).map((o) => [`${o.symbol}|${o.expiry}`, o]));
+        for (const o of due.values()) {
+          const close = await marketData.getClosingPrice(o.symbol, o.expiry).catch(() => null);
+          if (close === null) continue; // no closing price yet: tried again in a minute
+          settleOptions(o.symbol, o.expiry, close);
+          pushToast(`${o.symbol} options expired`, `Settled at the ${o.expiry} close of $${close.toFixed(2)}`, o.symbol);
+        }
+      } finally {
+        settling.current = false;
+      }
+    };
+    void run();
+    const id = setInterval(() => void run(), 60_000);
+    return () => clearInterval(id);
+  }, [heldContracts, settleOptions, pushToast]);
 
   // Alerts on symbols other than the charted one: check them with a batched quote every 10s
   const otherAlertSymbols = [...new Set(
@@ -699,7 +747,11 @@ function App() {
   }, []);
 
   const handleTPSLSet = (tpsl: TakeProfitStopLoss) => {
-    updateTpsl((m) => m.set(tpsl.symbol, tpsl));
+    // only the levels filled in change; a trailing stop goes away when a new fixed stop is set
+    updateTpsl((m) => {
+      const cur = m.get(tpsl.symbol);
+      m.set(tpsl.symbol, { symbol: tpsl.symbol, takeProfit: tpsl.takeProfit ?? cur?.takeProfit, stopLoss: tpsl.stopLoss ?? cur?.stopLoss, trailing: tpsl.stopLoss ? undefined : cur?.trailing });
+    });
     pushToast('TP/SL set', tpsl.symbol, tpsl.symbol);
   };
 
@@ -746,8 +798,9 @@ function App() {
       placeOrder({ ...order, takeProfit: tp, stopLoss: stop, trailing: trail });
       return;
     }
-    placeOrder(order);
-    if (tp !== undefined || stop !== undefined) {
+    if (!placeOrder(order)) return;
+    // levels belong to the position this order opened or added to, not to one it only made smaller
+    if ((tp !== undefined || stop !== undefined) && Math.sign(heldQuantity(order.symbol)) === (long ? 1 : -1)) {
       updateTpsl((m) => m.set(order.symbol, { symbol: order.symbol, takeProfit: tp, stopLoss: stop, trailing: trail }));
     }
   };
@@ -834,7 +887,7 @@ function App() {
   const [chartCmd, setChartCmd] = useState<ChartUiCommand>({ id: 'indicators', n: 0 });
   const [chartUi, setChartUi] = useState<ChartUiState | null>(null);
 
-  const bot = useOrbBot({ equity: account.totalValue, cash: account.balance, positions: account.positions, pushToast, place: placeOrderWithLevels });
+  const bot = useOrbBot({ equity: account.totalValue, cash: available, positions: account.positions, pushToast, place: placeOrderWithLevels });
 
   const setLevel = (sym: string, kind: 'takeProfit' | 'stopLoss', price?: number) =>
     updateTpsl((m) => {
@@ -877,7 +930,7 @@ function App() {
       {activeTab === 'bots' && <BotLab activeSymbol={symbol} config={bot.config} setConfig={bot.setConfig} status={bot.status} equity={account.totalValue} />}
       {activeTab === 'trade' && (
         <>
-          <TradingPanel symbol={symbol} currentPrice={currentPrice} balance={account.balance} onPlaceOrder={placeOrderWithLevels} />
+          <TradingPanel key={symbol} symbol={symbol} currentPrice={currentPrice} balance={available} held={account.positions.find((p) => p.symbol === symbol)?.quantity ?? 0} onPlaceOrder={placeOrderWithLevels} />
           <TPSLPanel positions={account.positions} onSet={handleTPSLSet} />
         </>
       )}
@@ -885,7 +938,7 @@ function App() {
         <OptionsPanel
           symbol={symbol}
           currentPrice={currentPrice}
-          balance={account.balance}
+          balance={available}
           chartData={dataSymbol === symbol ? chartData : NO_DATA}
           chartLabel={`${timeframe} · ${timeRange}`}
           onBuyOption={buyOption}
@@ -938,14 +991,19 @@ function App() {
               </div>
             )}
               <div className="bid-ask-display">
-                <div className="bid-price">
-                  <span className="label">BID:</span>
-                  <span className="value">${(currentPrice * 0.9995).toFixed(2)}</span>
-                </div>
-                <div className="ask-price">
-                  <span className="label">ASK:</span>
-                  <span className="value">${(currentPrice * 1.0005).toFixed(2)}</span>
-                </div>
+                {/* the feed's own bid and ask, or nothing: never made up from the price */}
+                {!!quoteDetails?.bid && !!quoteDetails?.ask && (
+                  <>
+                    <div className="bid-price">
+                      <span className="label">Bid</span>
+                      <span className="value">${quoteDetails.bid.toFixed(2)}</span>
+                    </div>
+                    <div className="ask-price">
+                      <span className="label">Ask</span>
+                      <span className="value">${quoteDetails.ask.toFixed(2)}</span>
+                    </div>
+                  </>
+                )}
                 <div className="after-hours-toggle">
                   <label>
                     <input
@@ -993,7 +1051,7 @@ function App() {
               onToggleTrail={toggleTrail}
               previousClose={quoteDetails?.previousClose ?? null}
               equity={account.totalValue}
-              cash={account.balance}
+              cash={available}
               onPlacePlan={placeOrderWithLevels}
               onClosePosition={(qty) => {
                 const pos = account.positions.find((p) => p.symbol === symbol);
@@ -1024,6 +1082,7 @@ function App() {
             onClosePosition={closePosition}
             onCancelOrder={cancelOrder}
             onSellOption={sellOption}
+            onOptionLevels={setOptionLevels}
             onBuyMore={(sym, quantity, price) => placeOrder({ symbol: sym, type: 'market', side: 'buy', quantity, price })}
             onBuyOption={buyOption}
             onClearHistory={clearClosedTrades}
@@ -1051,7 +1110,7 @@ function App() {
       >
         <div className="navbar-widgets">
           <FearGreedChip market={marketFearGreed} onClick={openSentiment} />
-          <PortfolioBar account={account} onReset={resetAccount} />
+          <PortfolioBar account={account} available={available} onReset={resetAccount} />
           <SchwabButton />
           {!isMobile && <LayoutMenu preset={wsPreset} onPreset={setWsPreset} locked={wsLocked} onLock={setWsLocked} onReset={() => setWsReset((n) => n + 1)} />}
         </div>
@@ -1067,7 +1126,7 @@ function App() {
               { id: 'chart', title: 'Chart', min: { w: 4, h: 8 }, fixed: true, node: chartAreaNode },
               { id: 'positions', title: 'Positions · Orders · Stats', min: { w: 3, h: 2 }, collapsedH: stripOpen ? undefined : 2, openMinH: 6, node: stripNode },
               { id: 'sidebar', title: TAB_META.find((t) => t.id === tab)?.label ?? 'Panel', min: { w: 2, h: 6 }, node: sidebarNode },
-              { id: 'trade', title: 'Quick trade', min: { w: 2, h: 3 }, node: <QuickTrade symbol={symbol} currentPrice={currentPrice} onPlaceOrder={placeOrderWithLevels} /> },
+              { id: 'trade', title: 'Quick trade', min: { w: 2, h: 3 }, node: <QuickTrade key={symbol} symbol={symbol} currentPrice={currentPrice} onPlaceOrder={placeOrderWithLevels} /> },
             ]}
             defaults={WS_DEFAULTS[wsPreset]}
             rows={WS_ROWS}
@@ -1084,7 +1143,7 @@ function App() {
             {(rightVisible || (isMobile && mobileView !== 'chart')) && (
               <div className="right-sidebar">
                 {sidebarInner}
-                {!isMobile && <QuickTrade symbol={symbol} currentPrice={currentPrice} onPlaceOrder={placeOrderWithLevels} />}
+                {!isMobile && <QuickTrade key={symbol} symbol={symbol} currentPrice={currentPrice} onPlaceOrder={placeOrderWithLevels} />}
               </div>
             )}
 

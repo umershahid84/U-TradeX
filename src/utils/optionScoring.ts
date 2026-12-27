@@ -1,3 +1,4 @@
+import { closeTime } from './marketCalendar';
 import { OptionChainData } from '../services/realMarketData';
 
 export type OptionSide = 'call' | 'put';
@@ -38,9 +39,8 @@ export const normCdf = (x: number): number => {
 };
 
 export const daysToExpiry = (expiry: string, now = Date.now()): number => {
-  // US options stop trading at 4pm ET; 20:00 UTC is close enough for ranking
-  const end = Date.parse(`${expiry}T20:00:00Z`);
-  return Math.max(0, (end - now) / DAY_MS);
+  // to the closing bell of the expiry date: 4 pm New York time, or 1 pm on an early-close day
+  return Math.max(0, (closeTime(expiry) - now) / DAY_MS);
 };
 
 export const optionDelta = (side: OptionSide, spot: number, strike: number, iv: number, years: number): number => {

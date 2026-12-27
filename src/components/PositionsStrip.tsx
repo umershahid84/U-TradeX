@@ -1,10 +1,11 @@
 import { TickerLogo } from './TickerLogo';
 import { nameOf } from '../utils/symbolInfo';
 import React, { useState } from 'react';
-import { BuyMenu, SellMenu } from './RowMenus';
+import { BuyMenu, ExitMenu, SellMenu } from './RowMenus';
 import { PnLCardDialog } from './PnLCardDialog';
 import { TradeStats } from './TradeStats';
 import { PnLCardData } from '../utils/pnlCard';
+import { optionKey } from '../utils/paperAccount';
 import { closedTradeCard, dayCard, optionCard, orderCard, positionCard } from '../utils/pnlCardData';
 import { PaperTradingAccount, Order, OptionContract } from '../types';
 import { RANGES, RangeId, fmtDateTime, inRange } from '../utils/dateRange';
@@ -18,6 +19,8 @@ interface PositionsStripProps {
   onClosePosition: (symbol: string, quantity: number, price: number) => void;
   onCancelOrder: (id: string) => void;
   onSellOption: (index: number, quantity: number) => void;
+  /** Take-profit / stop-loss of an option contract */
+  onOptionLevels: (key: string, takeProfit?: number, stopLoss?: number) => void;
   /** Buy more shares of a position at the current price */
   onBuyMore: (symbol: string, quantity: number, price: number) => void;
   /** Buy more contracts of a held option at its current price */
@@ -33,7 +36,7 @@ const pct = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
 
 /** Collapsible table of open positions, option contracts and orders along the bottom of the chart */
 export const PositionsStrip: React.FC<PositionsStripProps> = ({
-  account, open, onToggle, onSelectSymbol, onClosePosition, onCancelOrder, onSellOption, onBuyMore, onBuyOption, onClearHistory,
+  account, open, onToggle, onSelectSymbol, onClosePosition, onCancelOrder, onSellOption, onOptionLevels, onBuyMore, onBuyOption, onClearHistory,
 }) => {
   const [tab, setTab] = useState<Tab>('positions');
   const [card, setCard] = useState<PnLCardData | null>(null);
@@ -129,10 +132,10 @@ export const PositionsStrip: React.FC<PositionsStripProps> = ({
                       <td>
                         <button type="button" className="ps-action" title="P&L card to download or share" onClick={() => setCard(positionCard(p))}>📤</button>{' '}
                         {Math.abs(p.quantity) > 1 && (
-                          <><SellMenu quantity={Math.abs(p.quantity)} onSell={(q) => onClosePosition(p.symbol, p.quantity < 0 ? -q : q, p.currentPrice)} />{' '}</>
+                          <><SellMenu label={p.quantity < 0 ? 'Cover' : 'Sell'} quantity={Math.abs(p.quantity)} onSell={(q) => onClosePosition(p.symbol, p.quantity < 0 ? -q : q, p.currentPrice)} />{' '}</>
                         )}
-                        <button type="button" className="ps-action" title="Sell the whole position at the current price" onClick={() => onClosePosition(p.symbol, p.quantity, p.currentPrice)}>
-                          Sell all
+                        <button type="button" className="ps-action" title={p.quantity < 0 ? 'Buy back the whole short at the current price' : 'Sell the whole position at the current price'} onClick={() => onClosePosition(p.symbol, p.quantity, p.currentPrice)}>
+                          {p.quantity < 0 ? 'Cover all' : 'Sell all'}
                         </button>
                         {p.quantity > 0 && <>{' '}<BuyMenu quantity={p.quantity} price={p.currentPrice} unit={1} onBuy={(q) => onBuyMore(p.symbol, q, p.currentPrice)} /></>}
                       </td>
@@ -173,6 +176,7 @@ export const PositionsStrip: React.FC<PositionsStripProps> = ({
                         <button type="button" className="ps-action" title={`Sell ${o.quantity > 1 ? 'all ' + o.quantity + ' contracts' : 'the contract'} at the estimated value`} onClick={() => onSellOption(i, o.quantity)}>
                           Sell{o.quantity > 1 ? ' all' : ''}
                         </button>{' '}
+                        <ExitMenu price={o.currentPremium ?? o.premium} paid={o.premium} takeProfit={o.takeProfit} stopLoss={o.stopLoss} onSet={(tp, sl) => onOptionLevels(optionKey(o), tp, sl)} />{' '}
                         <BuyMenu
                           quantity={o.quantity}
                           price={o.currentPremium ?? o.premium}
@@ -251,7 +255,7 @@ export const PositionsStrip: React.FC<PositionsStripProps> = ({
                           <td className="ps-when">{fmtDateTime(o.timestamp)}</td>
                           <td><button type="button" className="ps-link" onClick={() => onSelectSymbol(o.symbol)}>{o.symbol}</button>{o.option ? ` ${o.option.type.toUpperCase()} $${o.option.strike}` : ''}</td>
                           <td className={o.side === 'buy' ? 'up' : 'down'}>{o.side.toUpperCase()}</td>
-                          <td>{o.type}</td>
+                          <td>{o.note === 'expired' ? 'expired' : o.type}</td>
                           <td>{o.quantity}</td>
                           <td>{money(o.price)}</td>
                           <td><span className={`ps-status ${o.status}`}>{o.status}</span></td>

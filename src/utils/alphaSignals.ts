@@ -62,9 +62,12 @@ const sma = (a: number[], i: number, n: number) => {
 
 const clamp = (x: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x));
 
-export const analyzeAlpha = (data: ChartData[], opts: Pick<AlphaOptions, 'fast' | 'slow'> = DEFAULT_ALPHA): AlphaResult | null => {
+export const analyzeAlpha = (data: ChartData[], opts: Pick<AlphaOptions, 'fast' | 'slow'> = DEFAULT_ALPHA, now = Date.now()): AlphaResult | null => {
   const n = data.length;
   if (n < MIN_ALPHA_BARS) return null;
+  // signals are decided on finished candles only, so a label never appears and then vanishes while a candle is forming
+  const barMs = Math.min(...data.slice(-10).map((d, i, a) => (i ? d.time - a[i - 1].time : Infinity)));
+  const forming = data[n - 1].time + barMs > now;
 
   const hl2 = data.map((d) => (d.high + d.low) / 2);
   const fast = calculateEMAFromFirst(hl2, opts.fast);
@@ -96,7 +99,7 @@ export const analyzeAlpha = (data: ChartData[], opts: Pick<AlphaOptions, 'fast' 
 
   for (let i = 1; i < n; i++) {
     const c = data[i].close, o = data[i].open;
-    const live = i >= warmup;
+    const live = i >= warmup && !(forming && i === n - 1);
     const a = Math.max(atr[i], 1e-9);
     const slope = (fast[i] - fast[Math.max(0, i - 3)]) / a;
     const bodyUp = c > o;
@@ -155,7 +158,8 @@ export const analyzeAlpha = (data: ChartData[], opts: Pick<AlphaOptions, 'fast' 
   const ext = (c - fast[last]) / a;
   const r = Number.isFinite(rsi[last]) ? rsi[last] : 50;
   const slope = (fast[last] - fast[Math.max(0, last - 3)]) / a;
-  const volRatio = vol[last] > 0 ? vol[last] / Math.max(sma(vol, last, 20), 1e-9) : 1;
+  const vi = forming ? last - 1 : last; // the forming candle has only part of its volume
+  const volRatio = vol[vi] > 0 ? vol[vi] / Math.max(sma(vol, vi, 20), 1e-9) : 1;
 
   const align = (fast[last] > slow[last] ? 1 : -1) === dir ? 1 : 0;
   const momentum = clamp(((r - 50) * dir) / 25 + 0.5);

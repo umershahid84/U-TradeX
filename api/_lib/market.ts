@@ -136,6 +136,8 @@ async function quote(q: Query): Promise<ApiResult> {
       regularChange: n(r.regularMarketChange),
       regularChangePercent: n(r.regularMarketChangePercent),
       previousClose: n(r.regularMarketPreviousClose),
+      bid: n(r.bid),
+      ask: n(r.ask),
       preMarketPrice: n(r.preMarketPrice),
       preMarketChange: n(r.preMarketChange),
       preMarketChangePercent: n(r.preMarketChangePercent),

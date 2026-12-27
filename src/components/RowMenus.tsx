@@ -82,3 +82,46 @@ export const BuyMenu: React.FC<{ quantity: number; price: number; unit: number; 
     </>
   );
 };
+
+/** "Exit": take-profit and stop-loss for an option, as prices of the contract; both sell every contract when a real quote reaches them */
+export const ExitMenu: React.FC<{ price: number; paid: number; takeProfit?: number; stopLoss?: number; onSet: (tp?: number, sl?: number) => void }> = ({ price, paid, takeProfit, stopLoss, onSet }) => {
+  const p = usePopover();
+  const [tp, setTp] = useState('');
+  const [sl, setSl] = useState('');
+  const [err, setErr] = useState('');
+  const set = !!takeProfit || !!stopLoss;
+  const open = () => {
+    setTp(takeProfit ? String(takeProfit) : '');
+    setSl(stopLoss ? String(stopLoss) : '');
+    setErr('');
+    p.toggle();
+  };
+  const save = () => {
+    const t = parseFloat(tp) || undefined, s = parseFloat(sl) || undefined;
+    if (t && t <= price) return setErr(`Take profit must be above the current $${price.toFixed(2)}`);
+    if (s && s >= price) return setErr(`Stop loss must be below the current $${price.toFixed(2)}`);
+    p.setOpen(false);
+    onSet(t, s);
+  };
+  const pct = (v: string) => (parseFloat(v) > 0 && paid > 0 ? `${((parseFloat(v) / paid - 1) * 100).toFixed(0)}% on what you paid` : '');
+  return (
+    <>
+      <button type="button" ref={p.btn} className={`ps-action ${set ? 'ps-exit-on' : ''}`} title="Take profit and stop loss for this contract" onClick={open} aria-haspopup="dialog" aria-expanded={p.open}>
+        {set ? `TP ${takeProfit ? takeProfit.toFixed(2) : '–'} / SL ${stopLoss ? stopLoss.toFixed(2) : '–'}` : 'TP / SL'}
+      </button>
+      {p.open && (
+        <div ref={p.pop} className="ps-pop ps-buy-pop" style={{ left: p.pos.x, top: p.pos.y }} role="dialog" aria-label="Take profit and stop loss">
+          <div className="ps-pop-title">Sell all when the contract reaches</div>
+          <label className="ps-pop-qty">Profit <input type="number" min={0} step={0.01} value={tp} placeholder="price" onChange={(e) => setTp(e.target.value)} /></label>
+          <small>{pct(tp)}</small>
+          <label className="ps-pop-qty">Stop <input type="number" min={0} step={0.01} value={sl} placeholder="price" onChange={(e) => setSl(e.target.value)} /></label>
+          <small>{pct(sl)}</small>
+          {err && <div className="ps-pop-err" role="alert">{err}</div>}
+          <button type="button" className="ps-pop-go" onClick={save}>Save</button>
+          {set && <button type="button" className="ps-pop-clear" onClick={() => { p.setOpen(false); onSet(undefined, undefined); }}>Remove both</button>}
+          <small>Needs live option quotes and the app open.</small>
+        </div>
+      )}
+    </>
+  );
+};

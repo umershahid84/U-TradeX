@@ -1,3 +1,4 @@
+import { sourceLabel } from '../services/realMarketData';
 import React, { useMemo, useState } from 'react';
 import { AirGapSetup, CurlSetup } from '../utils/airGap';
 import { UNIVERSES, parseSymbolList } from '../utils/universes';
@@ -55,7 +56,7 @@ const Row: React.FC<{ s: AirGapSetup; rank?: number; active: boolean; onSelect: 
         {s.atrLeft === null ? 'ATR left —' : `ATR left $${money(s.atrLeft)}`}
         {s.reach !== null && <b className={s.reach >= 1 ? 'up' : 'down'}> {s.reach >= 1 ? '✓ covers' : '✗ short'}</b>}
       </span>
-      <span className={`ag-src ${s.source}`} title={s.source === 'moomoo' ? "Candles from your Moomoo OpenD (live)" : 'Candles from Yahoo (can be delayed)'}>{s.source === 'moomoo' ? 'Moomoo live' : 'Yahoo'}</span>
+      <span className={`ag-src ${s.source}`} title={s.source === 'yahoo' ? 'Candles from Yahoo (can be delayed)' : `Candles from ${sourceLabel(s.source)}`}>{s.source === 'yahoo' ? 'Yahoo' : `${sourceLabel(s.source)} live`}</span>
       {!s.aligned && <span className="ag-warn">against trend</span>}
     </div>
   </button>

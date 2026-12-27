@@ -73,8 +73,9 @@ export const orderCard = (o: Order, positions: Position[], allOrders: Order[]): 
   }
 
   // an opening fill: show how it is doing if the position is still open (not once a later close has settled it)
+  if (o.option) return null; // an option purchase: its card is on the Options tab
   const at = allOrders.findIndex((x) => x.id === o.id);
-  if (allOrders.some((x, i) => i > at && x.symbol === o.symbol && x.status === 'filled' && x.realizedPnl !== undefined)) return null;
+  if (allOrders.some((x, i) => i > at && x.symbol === o.symbol && !x.option && x.status === 'filled' && x.realizedPnl !== undefined)) return null;
   const pos = positions.find((p) => p.symbol === o.symbol);
   if (!pos) return null;
   const dir = o.side === 'buy' ? 1 : -1;

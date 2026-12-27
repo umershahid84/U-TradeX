@@ -822,7 +822,12 @@ export class MoomooQuoteClient {
     return value;
   }
 
-  /** Live quotes for specific contracts: "SPY|2026-11-27|770|call" */
+  /** Best bid and ask of a stock, from a snapshot (null when OpenD gives none, e.g. overnight) */
+  async bidAsk(code: string): Promise<{ bid: number; ask: number } | null> {
+    const b = (await this.snapshots(await this.ensure(), [code])).get(code)?.basic;
+    return b && b.bidPrice > 0 && b.askPrice > 0 ? { bid: b.bidPrice, ask: b.askPrice } : null;
+  }
+
   /** Moomoo contract codes for keys like "SPY|2026-11-27|760|call" */
   async resolveContracts(contracts: string[]): Promise<{ key: string; contract: string }[]> {
     const t = await this.ensure();
@@ -840,6 +845,7 @@ export class MoomooQuoteClient {
     return codes;
   }
 
+  /** Live quotes for specific contracts: "SPY|2026-11-27|770|call" */
   async contractQuotes(contracts: string[]): Promise<any[]> {
     const t = await this.ensure();
     const codes = await this.resolveContracts(contracts);
@@ -1019,7 +1025,11 @@ export function withMoomoo(route: RouteFn, client: MoomooQuoteClient, cfg: Moomo
           try {
             const b = (await client.quotes([code])).get(code);
             const body = b && toQuoteBody(query.symbol!.trim(), b, query.prepost === 'true');
-            if (body && body.price !== null && body.price > 0) return { status: 200, body, cacheSeconds: 1 };
+            if (body && body.price !== null && body.price > 0) {
+              // the header asks for the bid and ask too (every 10 seconds): they come from a snapshot, and are left out if it fails
+              const ba = query.book === '1' && !code.startsWith('.') ? await client.bidAsk(code).catch(() => null) : null;
+              return { status: 200, body: ba ? { ...body, ...ba } : body, cacheSeconds: 1 };
+            }
           } catch (e) {
             client.lastError = errText(e);
             quoteWhy = errText(e);

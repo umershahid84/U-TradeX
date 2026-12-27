@@ -1,4 +1,5 @@
 import { ChartData } from '../types';
+import { closeMinutes } from './marketCalendar';
 
 /**
  * Late-day pressure: a proxy read of which way the last hour of the regular session is leaning, built from
@@ -113,7 +114,7 @@ export const lateDayPressure = (bars: ChartData[], now = Date.now()): LateDayRea
 
   const lastDay = days[days.length - 1];
   const nowEt = etClock(now);
-  const phase = nowEt.date !== lastDay || nowEt.minutes >= CLOSE ? 'close' : 'live';
+  const phase = nowEt.date !== lastDay || nowEt.minutes >= closeMinutes(nowEt.date) ? 'close' : 'live';
 
   return {
     score,

@@ -1,4 +1,6 @@
 import { ChartData } from '../types';
+import { closeTime, isTradingDay } from './marketCalendar';
+import { etClock } from './lateDay';
 
 export interface FuturesMove {
   symbol: string;
@@ -8,19 +10,9 @@ export interface FuturesMove {
   change: number;
 }
 
-const nyParts = new Intl.DateTimeFormat('en-US', {
-  timeZone: 'America/New_York', hourCycle: 'h23', hour: '2-digit', minute: '2-digit',
-});
-
-const nyMinutes = (ms: number): number => {
-  const p: Record<string, number> = {};
-  nyParts.formatToParts(new Date(ms)).forEach((x) => { if (x.type !== 'literal') p[x.type] = +x.value; });
-  return p.hour * 60 + p.minute;
-};
-
 /**
  * How far a futures contract has moved since the most recent 4:00 pm New York cash close, from
- * 5-minute bars. The bar that starts at 15:55 is the last one before the close. Returns null when
+ * 5-minute bars. The bar that starts five minutes before the bell (15:55, or 12:55 on a half day) is the last one before the close. Returns null when
  * there is no such bar in the data (e.g. it is older than the bars provided).
  */
 export const futuresMoveSinceClose = (symbol: string, bars: ChartData[], maxAgeMs = 5 * 24 * 3600 * 1000): FuturesMove | null => {
@@ -28,7 +20,8 @@ export const futuresMoveSinceClose = (symbol: string, bars: ChartData[], maxAgeM
   const last = bars[bars.length - 1];
   for (let i = bars.length - 1; i >= 0; i--) {
     if (last.time - bars[i].time > maxAgeMs) break;
-    if (nyMinutes(bars[i].time) === 15 * 60 + 55) {
+    const day = etClock(bars[i].time).date;
+    if (isTradingDay(day) && bars[i].time === closeTime(day) - 5 * 60_000) {
       const ref = bars[i].close;
       if (!(ref > 0)) return null;
       return { symbol, price: last.close, change: last.close / ref - 1 };

@@ -1,374 +1,164 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { PaperTradingAccount, Order, Position, OptionContract, ClosedTrade } from '../types';
-import { bsPrice, yearsToExpiry } from '../utils/optionPricing';
+import { PaperTradingAccount, Order, OptionContract } from '../types';
+import {
+  applyPrice, availableCash, closeOption, createDefaultAccount, executeOrder, fillLimits, generateOrderId, mergeOptionPositions, optionKey, parseAccount, recalculateAccountTotals, settleExpired,
+} from '../utils/paperAccount';
 
-const DEFAULT_BALANCE = 100000;
-let fallbackOrderCounter = 0;
+export const ACCOUNT_KEY = 'paperTradingAccount';
+const PRICE_SAVE_MS = 5000;
 
-const createDefaultAccount = (): PaperTradingAccount => ({
-  balance: DEFAULT_BALANCE,
-  initialBalance: DEFAULT_BALANCE,
-  positions: [],
-  orders: [],
-  options: [],
-  closedTrades: [],
-  totalValue: DEFAULT_BALANCE,
-  pnl: 0,
-  pnlPercent: 0,
-});
-
-const generateOrderId = (): string => {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
+const readSaved = (): string | null => {
+  try {
+    return localStorage.getItem(ACCOUNT_KEY);
+  } catch {
+    return null;
   }
-  fallbackOrderCounter += 1;
-  return `${Date.now()}-${fallbackOrderCounter}`;
-};
-
-const recalculateAccountTotals = (account: PaperTradingAccount): PaperTradingAccount => {
-  const positionsValue = account.positions.reduce(
-    (sum, position) => sum + position.currentPrice * position.quantity,
-    0
-  );
-  const optionsValue = account.options.reduce(
-    (sum, option) => sum + (option.currentPremium ?? option.premium) * option.quantity * 100,
-    0
-  );
-  const totalValue = account.balance + positionsValue + optionsValue;
-  const pnl = totalValue - account.initialBalance;
-  const pnlPercent = account.initialBalance > 0 ? (pnl / account.initialBalance) * 100 : 0;
-
-  return {
-    ...account,
-    totalValue,
-    pnl,
-    pnlPercent,
-  };
 };
 
 /**
- * One position per contract: lots of the same underlying, type, strike and expiry are added together. The
- * average price is weighted by contracts, so the P&L covers everything held in that contract.
+ * The paper account. `rev` counts trades (not price changes): when the app is open in two tabs, the tab with the newer trade
+ * wins and the other one takes it over, so an old tab can never write over a trade.
  */
-export const mergeOptionPositions = (list: OptionContract[]): OptionContract[] => {
-  const out: OptionContract[] = [];
-  for (const o of list) {
-    const i = out.findIndex((x) => x.symbol === o.symbol && x.type === o.type && x.expiry === o.expiry && Math.abs(x.strike - o.strike) < 0.0005);
-    if (i < 0) {
-      out.push({ ...o });
-      continue;
-    }
-    const a = out[i];
-    const quantity = a.quantity + o.quantity;
-    const newer = (o.quotedAt ?? 0) >= (a.quotedAt ?? 0) ? o : a;
-    const opened = [a.openedAt, o.openedAt].filter((t): t is number => typeof t === 'number');
-    out[i] = {
-      ...a,
-      quantity,
-      premium: (a.premium * a.quantity + o.premium * o.quantity) / quantity,
-      impliedVolatility: o.impliedVolatility ?? a.impliedVolatility,
-      currentPremium: newer.currentPremium ?? o.currentPremium ?? a.currentPremium,
-      quotedAt: Math.max(a.quotedAt ?? 0, o.quotedAt ?? 0) || undefined,
-      openedAt: opened.length ? Math.min(...opened) : undefined,
-    };
-  }
-  return out;
-};
-
-const loadSavedAccount = (): PaperTradingAccount => {
-  try {
-    const saved = localStorage.getItem('paperTradingAccount');
-    if (!saved) {
-      return createDefaultAccount();
-    }
-
-    const parsed = JSON.parse(saved) as Partial<PaperTradingAccount>;
-    const base = createDefaultAccount();
-    const normalized: PaperTradingAccount = {
-      ...base,
-      ...parsed,
-      balance: typeof parsed.balance === 'number' ? parsed.balance : base.balance,
-      initialBalance: typeof parsed.initialBalance === 'number' ? parsed.initialBalance : base.initialBalance,
-      positions: Array.isArray(parsed.positions) ? parsed.positions : base.positions,
-      orders: Array.isArray(parsed.orders) ? parsed.orders : base.orders,
-      // earlier versions kept every purchase of a contract as its own row: combine them
-      options: Array.isArray(parsed.options) ? mergeOptionPositions(parsed.options) : base.options,
-      // accounts saved before the history existed: rebuild it from the closing fills they recorded
-      closedTrades: Array.isArray(parsed.closedTrades)
-        ? parsed.closedTrades
-        : (Array.isArray(parsed.orders) ? parsed.orders : [])
-            .filter((o) => o.status === 'filled' && o.realizedPnl !== undefined && o.entryPrice !== undefined)
-            .map((o): ClosedTrade => {
-              const long = o.option ? true : o.side === 'sell';
-              return {
-                id: o.id,
-                symbol: o.symbol,
-                kind: o.option ? 'option' : 'stock',
-                side: long ? 'long' : 'short',
-                quantity: o.quantity,
-                entryPrice: o.entryPrice!,
-                exitPrice: o.price,
-                pnl: o.realizedPnl!,
-                pnlPct: o.entryPrice! > 0 ? ((o.price - o.entryPrice!) / o.entryPrice!) * 100 * (long ? 1 : -1) : null,
-                closedAt: o.timestamp,
-                option: o.option,
-              };
-            }),
-    };
-
-    return recalculateAccountTotals(normalized);
-  } catch (error) {
-    console.warn('Failed to load saved paper trading account. Using defaults.', error);
-    return createDefaultAccount();
-  }
-};
-
 export const usePaperTrading = () => {
-  const [account, setAccount] = useState<PaperTradingAccount>(() => {
-    return loadSavedAccount();
-  });
+  const [account, setAccount] = useState<PaperTradingAccount>(() => parseAccount(readSaved()));
+  const ref = useRef(account);
+  const savedAt = useRef(0);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const accountRef = useRef(account);
-  useEffect(() => {
-    accountRef.current = account;
-  }, [account]);
-
-  useEffect(() => {
+  const save = useCallback(() => {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = null;
+    savedAt.current = Date.now();
     try {
-      localStorage.setItem('paperTradingAccount', JSON.stringify(account));
+      const other = JSON.parse(readSaved() ?? '{}') as Partial<PaperTradingAccount>;
+      if ((other.rev ?? 0) > (ref.current.rev ?? 0)) return;
+    } catch {
+      /* unreadable: replace it */
+    }
+    try {
+      localStorage.setItem(ACCOUNT_KEY, JSON.stringify(ref.current));
     } catch (error) {
       console.warn('Failed to persist paper trading account', error);
     }
-  }, [account]);
+  }, []);
 
-  // Signed positions: quantity > 0 is long, < 0 is a short. Selling beyond what you own opens/extends a short.
-  const executeMarketOrder = useCallback((prev: PaperTradingAccount, order: Order): { nextAccount: PaperTradingAccount; error?: string } => {
-    const value = order.quantity * order.price;
-    const delta = order.side === 'buy' ? order.quantity : -order.quantity;
-    const existing = prev.positions.find((p) => p.symbol === order.symbol);
-    const held = existing?.quantity ?? 0;
-    const newQty = held + delta;
+  /** Every change goes through here, on the newest account, so two changes in the same moment cannot undo each other */
+  const commit = useCallback((next: PaperTradingAccount, trade: boolean) => {
+    if (next === ref.current) return;
+    ref.current = trade ? { ...next, rev: (ref.current.rev ?? 0) + 1 } : next;
+    setAccount(ref.current);
+    // trades are saved at once; price changes a few seconds apart
+    if (trade) save();
+    else if (!saveTimer.current) saveTimer.current = setTimeout(save, Math.max(0, PRICE_SAVE_MS - (Date.now() - savedAt.current)));
+  }, [save]);
 
-    if (order.side === 'buy' && value > prev.balance) {
-      return { nextAccount: prev, error: 'Insufficient balance' };
-    }
-    if (order.side === 'sell' && newQty < 0) {
-      // Opening or growing a short: keep the short exposure within available cash
-      const shortExposure = prev.positions
-        .filter((p) => p.quantity < 0 && p.symbol !== order.symbol)
-        .reduce((sum, p) => sum + Math.abs(p.quantity) * p.currentPrice, 0) + Math.abs(newQty) * order.price;
-      if (shortExposure > prev.balance + Math.max(held, 0) * order.price) {
-        return { nextAccount: prev, error: 'Not enough buying power to short that many shares' };
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== ACCOUNT_KEY || !e.newValue) return;
+      const other = parseAccount(e.newValue);
+      if ((other.rev ?? 0) > (ref.current.rev ?? 0)) {
+        ref.current = other;
+        setAccount(other);
       }
-    }
-
-    // closing against an existing position locks in profit; record it on the fill (for P&L cards)
-    let entryPrice: number | undefined;
-    let realizedPnl: number | undefined;
-    if (existing && Math.sign(held) !== Math.sign(delta)) {
-      const closed = Math.min(Math.abs(held), order.quantity);
-      entryPrice = existing.avgPrice;
-      realizedPnl = (order.price - existing.avgPrice) * closed * Math.sign(held);
-    }
-
-    let newPositions: Position[];
-    if (newQty === 0) {
-      newPositions = prev.positions.filter((p) => p.symbol !== order.symbol);
-    } else if (!existing) {
-      newPositions = [
-        ...prev.positions,
-        { symbol: order.symbol, quantity: newQty, avgPrice: order.price, currentPrice: order.price, pnl: 0, pnlPercent: 0, openedAt: order.timestamp },
-      ];
-    } else {
-      const sameDirection = Math.sign(held) === Math.sign(delta);
-      const crossed = Math.sign(newQty) !== Math.sign(held);
-      const avgPrice = sameDirection
-        ? (existing.avgPrice * Math.abs(held) + order.price * order.quantity) / Math.abs(newQty)
-        : crossed
-          ? order.price
-          : existing.avgPrice;
-      newPositions = prev.positions.map((p) =>
-        p.symbol === order.symbol ? { ...p, quantity: newQty, avgPrice, openedAt: crossed ? order.timestamp : p.openedAt ?? order.timestamp } : p
-      );
-    }
-
-    const next = {
-      ...prev,
-      balance: order.side === 'buy' ? prev.balance - value : prev.balance + value,
-      positions: newPositions,
-      orders: [...prev.orders, { ...order, status: 'filled' as const, entryPrice, realizedPnl }],
-      closedTrades:
-        realizedPnl !== undefined && entryPrice !== undefined && existing
-          ? [
-              ...prev.closedTrades,
-              {
-                id: order.id,
-                symbol: order.symbol,
-                kind: 'stock' as const,
-                side: held > 0 ? ('long' as const) : ('short' as const),
-                quantity: Math.min(Math.abs(held), order.quantity),
-                entryPrice,
-                exitPrice: order.price,
-                pnl: realizedPnl,
-                pnlPct: entryPrice > 0 ? ((order.price - entryPrice) / entryPrice) * 100 * Math.sign(held) : null,
-                openedAt: existing.openedAt,
-                closedAt: order.timestamp,
-              },
-            ]
-          : prev.closedTrades,
     };
-    return { nextAccount: recalculateAccountTotals(next) };
-  }, []);
+    const onHide = () => save();
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('pagehide', onHide);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('pagehide', onHide);
+      if (saveTimer.current) save();
+    };
+  }, [save]);
 
-  const clearClosedTrades = useCallback(() => {
-    setAccount((prev) => ({ ...prev, closedTrades: [] }));
-  }, []);
+  const clearClosedTrades = useCallback(() => commit({ ...ref.current, closedTrades: [] }, true), [commit]);
+  const resetAccount = useCallback(() => commit(createDefaultAccount(), true), [commit]);
 
-  const resetAccount = useCallback(() => {
-    setAccount(createDefaultAccount());
-  }, []);
-
-  const placeOrder = useCallback((order: Omit<Order, 'id' | 'status' | 'timestamp'>) => {
+  /** Places an order; false when it was refused (the reason is shown). A market order fills at once, a limit order waits. */
+  const placeOrder = useCallback((order: Omit<Order, 'id' | 'status' | 'timestamp'>): boolean => {
     if (!Number.isFinite(order.quantity) || order.quantity <= 0) {
       alert('Quantity must be a positive number');
-      return;
+      return false;
     }
     if (!Number.isFinite(order.price) || order.price <= 0) {
-      alert('Price must be a positive number');
-      return;
+      alert('There is no price yet: wait a moment and try again');
+      return false;
     }
-
-    const newOrder: Order = {
-      ...order,
-      id: generateOrderId(),
-      status: 'pending',
-      timestamp: Date.now(),
-    };
-
+    const newOrder: Order = { ...order, id: generateOrderId(), status: 'pending', timestamp: Date.now() };
     if (newOrder.type === 'market') {
-      const result = executeMarketOrder(accountRef.current, newOrder);
+      const result = executeOrder(ref.current, newOrder);
       if (result.error) {
         alert(result.error);
-        return;
+        return false;
       }
-      accountRef.current = result.nextAccount;
-      setAccount(result.nextAccount);
+      commit(result.nextAccount, true);
     } else {
-      setAccount((prev) =>
-        recalculateAccountTotals({
-          ...prev,
-          orders: [...prev.orders, newOrder],
-        })
-      );
+      commit({ ...ref.current, orders: [...ref.current.orders, newOrder] }, true);
     }
-  }, [executeMarketOrder]);
+    return true;
+  }, [commit]);
 
   const cancelOrder = useCallback((orderId: string) => {
-    setAccount((prev) =>
-      recalculateAccountTotals({
-        ...prev,
-        orders: prev.orders.map((o) =>
-          o.id === orderId ? { ...o, status: 'cancelled' as const } : o
-        ),
-      })
-    );
-  }, []);
+    commit({ ...ref.current, orders: ref.current.orders.map((o) => (o.id === orderId && o.status === 'pending' ? { ...o, status: 'cancelled' as const } : o)) }, true);
+  }, [commit]);
 
-  const updatePositionPrices = useCallback((symbol: string, currentPrice: number) => {
-    setAccount((prev) =>
-      recalculateAccountTotals({
-        ...prev,
-        positions: prev.positions.map((p) => {
-          if (p.symbol === symbol) {
-            const pnl = (currentPrice - p.avgPrice) * p.quantity;
-            const pnlPercent = ((currentPrice - p.avgPrice) / p.avgPrice) * 100 * Math.sign(p.quantity || 1);
-            return { ...p, currentPrice, pnl, pnlPercent };
-          }
-          return p;
-        }),
-        // Re-estimate open option contracts on this underlying with Black-Scholes, unless a real quote is fresh
-        options: prev.options.map((o) =>
-          o.symbol === symbol && (o.impliedVolatility ?? 0) >= 0.05 && !(o.quotedAt && Date.now() - o.quotedAt < 30_000)
-            ? {
-                ...o,
-                currentPremium: bsPrice(o.type, currentPrice, o.strike, o.impliedVolatility ?? 0, yearsToExpiry(o.expiry)),
-              }
-            : o
-        ),
-      })
-    );
-  }, []);
+  const updatePositionPrices = useCallback((symbol: string, price: number) => commit(applyPrice(ref.current, symbol, price), false), [commit]);
 
   // Real option marks (from the quote feed) replace the model estimate for the contracts they match
   const setOptionPremiums = useCallback((updates: { key: string; mark: number }[]) => {
-    if (!updates.length) return;
-    const by = new Map(updates.map((u) => [u.key, u.mark]));
-    setAccount((prev) =>
+    const by = new Map(updates.filter((u) => u.mark > 0).map((u) => [u.key, u.mark]));
+    if (!ref.current.options.some((o) => by.has(optionKey(o)))) return;
+    commit(
       recalculateAccountTotals({
-        ...prev,
-        options: prev.options.map((o) => {
-          const mark = by.get(`${o.symbol}|${o.expiry}|${o.strike}|${o.type}`);
-          return mark != null && mark > 0 ? { ...o, currentPremium: mark, quotedAt: Date.now() } : o;
-        }),
-      })
+        ...ref.current,
+        options: ref.current.options.map((o) => (by.has(optionKey(o)) ? { ...o, currentPremium: by.get(optionKey(o)), quotedAt: Date.now() } : o)),
+      }),
+      false
     );
-  }, []);
+  }, [commit]);
 
-  const buyOption = useCallback((option: Omit<OptionContract, 'quantity'> & { quantity: number }) => {
-    const cost = option.premium * option.quantity * 100; // Options are typically 100 shares
+  const buyOption = useCallback((option: OptionContract): boolean => {
     if (!Number.isFinite(option.quantity) || option.quantity < 1) {
       alert('Option quantity must be a positive number');
-      return;
+      return false;
     }
     if (!Number.isFinite(option.premium) || option.premium <= 0) {
-      alert('Option premium must be a positive number');
-      return;
+      alert('This contract has no price right now');
+      return false;
     }
-
-    // computed from the latest account so the balance check and its alert happen right away
-    const prev = accountRef.current;
-    if (cost > prev.balance) {
-      alert('Insufficient balance');
-      return;
+    const cost = option.premium * option.quantity * 100;
+    const prev = ref.current;
+    if (cost > availableCash(prev)) {
+      alert(`Not enough available cash for $${cost.toFixed(2)}`);
+      return false;
     }
-    const next = recalculateAccountTotals({
-      ...prev,
-      balance: prev.balance - cost,
-      // buying more of a contract you already hold adds to that position and averages the price
-      options: mergeOptionPositions([...prev.options, { ...option, openedAt: option.openedAt ?? Date.now() }]),
-    });
-    accountRef.current = next;
-    setAccount(next);
-  }, []);
-
-  // Fill resting limit orders for a symbol once the price reaches them (buy at or below, sell at or above).
-  // Returns the orders that filled so the caller can arm their take-profit / stop-loss.
-  const fillPendingOrders = useCallback((symbol: string, price: number): Order[] => {
-    const due = accountRef.current.orders.filter(
-      (o) => o.status === 'pending' && o.type === 'limit' && o.symbol === symbol && (o.side === 'buy' ? price <= o.price : price >= o.price)
+    const now = Date.now();
+    // buying more of a contract you already hold adds to that position and averages the price
+    commit(
+      recalculateAccountTotals({
+        ...prev,
+        balance: prev.balance - cost,
+        orders: [
+          ...prev.orders,
+          { id: generateOrderId(), symbol: option.symbol, type: 'market', side: 'buy', quantity: option.quantity, price: option.premium, status: 'filled', timestamp: now, option: { type: option.type, strike: option.strike, expiry: option.expiry } },
+        ],
+        options: mergeOptionPositions([...prev.options, { ...option, openedAt: now }]),
+      }),
+      true
     );
-    if (!due.length) return [];
-    const filled: Order[] = [];
-    let acc = accountRef.current;
-    for (const order of due) {
-      const without = { ...acc, orders: acc.orders.filter((o) => o.id !== order.id) };
-      const result = executeMarketOrder(without, { ...order, status: 'filled' });
-      if (result.error) {
-        // can no longer be paid for / covered: cancel it rather than leave it hanging
-        acc = { ...acc, orders: acc.orders.map((o) => (o.id === order.id ? { ...o, status: 'cancelled' as const } : o)) };
-      } else {
-        acc = result.nextAccount;
-        filled.push(order);
-      }
-    }
-    accountRef.current = acc;
-    setAccount(acc);
-    return filled;
-  }, [executeMarketOrder]);
+    return true;
+  }, [commit]);
 
-  // Sell (close) some or all contracts of a held option at its current estimated value
+  /** Fills the limit orders a price reaches; returns them so the caller can arm their take-profit / stop-loss */
+  const fillPendingOrders = useCallback((symbol: string, price: number): { filled: Order[]; refused: Order[] } => {
+    const { next, filled, refused } = fillLimits(ref.current, symbol, price);
+    if (filled.length || refused.length) commit(next, true);
+    return { filled, refused };
+  }, [commit]);
+
+  // Sell (close) some or all contracts of a held option at its current value
   const sellOption = useCallback((index: number, quantity: number) => {
-    const held = accountRef.current.options[index];
+    const held = ref.current.options[index];
     if (!held) {
       alert('That option position no longer exists');
       return;
@@ -377,65 +167,42 @@ export const usePaperTrading = () => {
       alert(`Enter a quantity between 1 and ${held.quantity}`);
       return;
     }
-    const premium = held.currentPremium ?? held.premium;
-    const proceeds = premium * quantity * 100;
-    const remaining = held.quantity - quantity;
-    const prev = accountRef.current;
-    const next = recalculateAccountTotals({
-      ...prev,
-      balance: prev.balance + proceeds,
-      orders: [
-        ...prev.orders,
-        {
-          id: generateOrderId(),
-          symbol: held.symbol,
-          type: 'market' as const,
-          side: 'sell' as const,
-          quantity,
-          price: premium,
-          status: 'filled' as const,
-          timestamp: Date.now(),
-          entryPrice: held.premium,
-          realizedPnl: (premium - held.premium) * quantity * 100,
-          option: { type: held.type, strike: held.strike, expiry: held.expiry },
-        },
-      ],
-      closedTrades: [
-        ...(prev.closedTrades ?? []),
-        {
-          id: `opt-${Date.now()}-${index}`,
-          symbol: held.symbol,
-          kind: 'option' as const,
-          side: 'long' as const,
-          quantity,
-          entryPrice: held.premium,
-          exitPrice: premium,
-          pnl: (premium - held.premium) * quantity * 100,
-          pnlPct: held.premium > 0 ? ((premium - held.premium) / held.premium) * 100 : null,
-          openedAt: held.openedAt,
-          closedAt: Date.now(),
-          option: { type: held.type, strike: held.strike, expiry: held.expiry },
-        },
-      ],
-      options:
-        remaining > 0
-          ? prev.options.map((o, i) => (i === index ? { ...o, quantity: remaining } : o))
-          : prev.options.filter((_, i) => i !== index),
-    });
-    accountRef.current = next;
-    setAccount(next);
-  }, []);
+    commit(closeOption(ref.current, index, quantity, held.currentPremium ?? held.premium, Date.now()), true);
+  }, [commit]);
+
+  /** Sell every contract of one option by its key (used by its take-profit / stop-loss); false if it is no longer held */
+  const sellOptionByKey = useCallback((key: string, premium: number): boolean => {
+    const i = ref.current.options.findIndex((o) => optionKey(o) === key);
+    if (i < 0) return false;
+    commit(closeOption(ref.current, i, ref.current.options[i].quantity, premium, Date.now()), true);
+    return true;
+  }, [commit]);
+
+  /** Take-profit / stop-loss for an option, as prices of the contract itself */
+  const setOptionLevels = useCallback((key: string, takeProfit?: number, stopLoss?: number) => {
+    commit({ ...ref.current, options: ref.current.options.map((o) => (optionKey(o) === key ? { ...o, takeProfit, stopLoss } : o)) }, true);
+  }, [commit]);
+
+  const settleOptions = useCallback((symbol: string, expiry: string, close: number) => commit(settleExpired(ref.current, symbol, expiry, close), true), [commit]);
+
+  /** Shares held right now (negative for a short), without waiting for the next render */
+  const heldQuantity = useCallback((symbol: string): number => ref.current.positions.find((p) => p.symbol === symbol)?.quantity ?? 0, []);
 
   return {
     account,
+    available: Math.max(0, availableCash(account)),
     placeOrder,
     cancelOrder,
     resetAccount,
     updatePositionPrices,
     buyOption,
     sellOption,
+    sellOptionByKey,
+    setOptionLevels,
     setOptionPremiums,
+    settleOptions,
     clearClosedTrades,
     fillPendingOrders,
+    heldQuantity,
   };
 };

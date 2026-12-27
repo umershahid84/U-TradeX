@@ -1,13 +1,16 @@
 import React from 'react';
 import { PaperTradingAccount, Position } from '../types';
+import { closeTime } from '../utils/marketCalendar';
 import './Portfolio.css';
 
 interface PortfolioProps {
   account: PaperTradingAccount;
+  /** Cash free for new trades (less than the balance while a short is open) */
+  available: number;
   onReset: () => void;
 }
 
-export const Portfolio: React.FC<PortfolioProps> = ({ account, onReset }) => {
+export const Portfolio: React.FC<PortfolioProps> = ({ account, available, onReset }) => {
   const handleReset = () => {
     if (window.confirm('Are you sure you want to reset your paper trading account?')) {
       onReset();
@@ -27,6 +30,7 @@ export const Portfolio: React.FC<PortfolioProps> = ({ account, onReset }) => {
         <div className="summary-card">
           <div className="card-label">Cash Balance</div>
           <div className="card-value">${account.balance.toFixed(2)}</div>
+          {available < account.balance - 0.005 && <div className="card-sub" title="Twice the value of open shorts is set aside to buy the shares back">${available.toFixed(2)} available</div>}
         </div>
         <div className="summary-card">
           <div className="card-label">Total Value</div>
@@ -86,7 +90,7 @@ export const Portfolio: React.FC<PortfolioProps> = ({ account, onReset }) => {
               const value = (option.currentPremium ?? option.premium) * option.quantity * 100;
               const pnl = value - cost;
               const pnlPct = cost > 0 ? (pnl / cost) * 100 : 0;
-              const expired = Date.parse(`${option.expiry}T20:00:00Z`) < Date.now();
+              const expired = closeTime(option.expiry) <= Date.now();
               return (
                 <div key={index} className="option-item">
                   <div className="option-info">
@@ -95,7 +99,7 @@ export const Portfolio: React.FC<PortfolioProps> = ({ account, onReset }) => {
                     </span>
                     <span>{option.symbol}</span>
                     <span>${option.strike}</span>
-                    <span>{option.expiry}{expired ? ' (expired)' : ''}</span>
+                    <span>{option.expiry}{expired ? ' (expired, settling)' : ''}</span>
                   </div>
                   <div className="option-value">
                     <div>{option.quantity} contracts @ ${option.premium.toFixed(2)}</div>

@@ -1,3 +1,4 @@
+import { sourceLabel } from '../services/realMarketData';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AirGapSetup, CurlSetup } from '../utils/airGap';
 import { UNIVERSES } from '../utils/universes';
@@ -76,7 +77,7 @@ const Card: React.FC<{ s: AirGapSetup; n: number; onSelect: (sym: string) => voi
         <span className={`agd-pill ${s.side}`}>{long ? '▲ BULLISH' : '▼ BEARISH'}</span>
         <span className={`agd-pill state ${s.state}`}>{s.state.toUpperCase()}</span>
         {!s.aligned && <span className="agd-pill warn">against trend</span>}
-        <span className={`agd-src ${s.source}`}>{s.source === 'moomoo' ? 'Moomoo live' : 'Yahoo'}</span>
+        <span className={`agd-src ${s.source}`}>{s.source === 'yahoo' ? 'Yahoo' : `${sourceLabel(s.source)} live`}</span>
       </div>
       <div className="agd-boxes">
         <div><small>NOW</small><b>${money(s.price)}</b></div>
@@ -327,7 +328,7 @@ export const AirGapDashboard: React.FC<Props> = ({ settings, update, ranked, set
                       <b>{c.symbol}</b>
                       <span className={`agd-pill ${c.side === 'up' ? 'long' : 'short'}`}>{c.side === 'up' ? '▲ curling up' : '▼ curling down'}</span>
                       <span className="agd-csub">${money(c.price)} · gap {c.gapAtr.toFixed(2)} ATR{c.eta !== null ? ` · cross in ~${c.eta} bar${c.eta === 1 ? '' : 's'}` : ''}</span>
-                      <span className={`agd-src ${c.source}`}>{c.source === 'moomoo' ? 'Moomoo' : 'Yahoo'}</span>
+                      <span className={`agd-src ${c.source}`}>{sourceLabel(c.source)}</span>
                     </button>
                   ))}
                 </div>
@@ -423,7 +424,7 @@ export const AirGapDashboard: React.FC<Props> = ({ settings, update, ranked, set
                       <td className={s.rr >= 2 ? 'up' : s.rr < 1 ? 'down' : ''}>{s.rr.toFixed(1)}</td>
                       <td className={s.reach !== null && s.reach >= 1 ? 'up' : 'down'}>{s.atrLeft === null ? '—' : `$${money(s.atrLeft)}`}</td>
                       <td>{s.score.toFixed(1)}</td>
-                      <td><span className={`agd-src ${s.source}`}>{s.source === 'moomoo' ? 'Moomoo' : 'Yahoo'}</span></td>
+                      <td><span className={`agd-src ${s.source}`}>{sourceLabel(s.source)}</span></td>
                     </tr>
                   ))}
                   {list.length === 0 && <tr><td colSpan={14} className="agd-empty">Nothing to show yet.</td></tr>}

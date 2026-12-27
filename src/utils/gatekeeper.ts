@@ -1,6 +1,7 @@
 import type { OptionChain } from '../services/realMarketData';
 import type { ChartData } from '../types';
 import { bsGamma, computeGex } from './gex';
+import { closeTime } from './marketCalendar';
 import { daysToExpiry } from './optionScoring';
 
 // The "Gatekeeper": a strike with large positive dealer gamma that sits between the price and the King (the strike with
@@ -57,7 +58,7 @@ export const buildBook = (chains: OptionChain[], spot: number, now = Date.now())
   // vanna per strike, with the same inputs and signs as the gamma figures
   const vex = new Map<number, number>();
   for (const c of chains) {
-    const expiry = Date.parse(`${c.expirationDate}T20:30:00Z`);
+    const expiry = closeTime(c.expirationDate);
     const years = Math.max(expiry - now, 2 * 3600 * 1000) / YEAR_MS;
     for (const [list, sign] of [[c.calls, 1], [c.puts, -1]] as const) {
       for (const k of list) {
@@ -117,6 +118,23 @@ export const detectNode = (strikes: StrikeRow[], spot: number, king: StrikeRow |
   return { strike: found.strike, gex: found.net, king, towardKing: king.strike > found.strike ? 'up' : 'down', vsKing: Math.abs(king.net) > 0 ? found.net / Math.abs(king.net) : 0 };
 };
 
+/**
+ * A node price has just gone through on its way to the King. Once price is past a strike it no longer sits "between the price
+ * and the King", so without this the break of a node would never be reported. `recent` are the last hour's candles: the node
+ * must lie between where price was in that hour and where it is now. Checked only when no node is ahead.
+ */
+export const detectPassedNode = (strikes: StrikeRow[], spot: number, king: StrikeRow | null, recent: ChartData[], tol = NODE_TOLERANCE): Node | null => {
+  if (!king || !(spot > 0) || !recent.length || king.strike === spot) return null;
+  const up = king.strike > spot;
+  const from = up ? Math.min(...recent.map((b) => b.close)) : Math.max(...recent.map((b) => b.close));
+  const floor = Math.abs(king.net) * MIN_NODE_SHARE;
+  const found = strikes
+    .filter((s) => s.strike !== king.strike && s.net > 0 && s.net >= floor && (up ? s.strike > from && s.strike < spot * (1 - tol) : s.strike < from && s.strike > spot * (1 + tol)))
+    .sort((a, b) => b.net - a.net)[0];
+  if (!found) return null;
+  return { strike: found.strike, gex: found.net, king, towardKing: up ? 'up' : 'down', vsKing: Math.abs(king.net) > 0 ? found.net / Math.abs(king.net) : 0 };
+};
+
 export type GateState = 'WATCH' | 'TESTING' | 'REJECT' | 'BREAK';
 export interface NodeTest {
   /** Time of the first candle that reached the node and of the one that ended the test (null while it is still going) */
@@ -142,9 +160,10 @@ export interface Tracking {
  * Walks today's candles against the node and counts the tests. A test starts when a candle reaches the node (comes within
  * the tolerance); it ends as a HOLD when a candle closes back on the approach side by more than twice the tolerance, and as a
  * BREAK when a candle closes beyond the node, toward the King, by more than the tolerance. After a break the node counts
- * as passed until price comes back to the approach side.
+ * as passed until price comes back to the approach side. Only finished candles decide: `live` is the candle still forming, which
+ * can show that price is at the node but cannot end a test.
  */
-export const trackNode = (bars: ChartData[], node: Node, tol = NODE_TOLERANCE): Tracking => {
+export const trackNode = (bars: ChartData[], node: Node, tol = NODE_TOLERANCE, live: ChartData | null = null): Tracking => {
   const t = node.strike * tol;
   const up = node.towardKing === 'up';
   const reach = (b: ChartData) => (up ? b.high >= node.strike - t : b.low <= node.strike + t);
@@ -195,18 +214,22 @@ export const trackNode = (bars: ChartData[], node: Node, tol = NODE_TOLERANCE): 
       states.push(last);
     }
   }
+  if (live && !open && !passed && reach(live)) {
+    tests.push({ start: live.time, end: null, outcome: 'open' });
+    states.push('TESTING');
+  }
   const state = states.length ? states[states.length - 1] : 'WATCH';
   let since: number | null = null;
-  if (bars.length) {
+  if (states.length) {
     let i = states.length - 1;
     while (i > 0 && states[i - 1] === state) i--;
-    since = bars[i].time;
+    since = (bars[i] ?? live)?.time ?? null;
   }
-  const lastBar = bars[bars.length - 1];
+  const lastBar = live ?? bars[bars.length - 1];
   const position: Tracking['position'] = !lastBar ? 'approach' : passed ? 'through' : away(lastBar) ? 'approach' : 'at';
   const held = tests.filter((x) => x.outcome === 'hold').length;
   const broke = tests.filter((x) => x.outcome === 'break').length;
-  return { state: bars.length ? state : 'WATCH', since, tests, held, broke, testNumber: Math.max(1, tests.length), position };
+  return { state, since, tests, held, broke, testNumber: Math.max(1, tests.length), position };
 };
 
 export interface ProfileRow {

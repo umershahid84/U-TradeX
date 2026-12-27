@@ -4,6 +4,7 @@ import { AirGapSetup, CurlSetup, dailyRange, findAirGap, findCurl } from '../uti
 import { MoomooLists, UniverseId, loadRussell, saveRussell, universeSymbols } from '../utils/universes';
 import { enableSound, playAlert } from '../utils/alertSound';
 import { etClock } from '../utils/lateDay';
+import { closeMinutes, isTradingDay } from '../utils/marketCalendar';
 
 export interface GapAlert {
   id: string;
@@ -181,10 +182,12 @@ export function useAirGapScanner({ watchlist, onAlert }: Options) {
       const min = settingsRef.current.minRoomAtr;
       if (settingsRef.current.alertsFrom925) {
         const c = etClock(Date.now());
-        if (c.weekday === 0 || c.weekday === 6 || c.minutes < 9 * 60 + 25 || c.minutes > 16 * 60) return;
+        if (!isTradingDay(c.date) || c.minutes < 9 * 60 + 25 || c.minutes > closeMinutes(c.date)) return;
       }
       // only live data raises alerts: a closed market must not replay the last session's entries
       const fresh = Date.now() - (s.breakTime ?? 0) < Math.max(barMs, 300_000) * 8;
+      // a break counts once its candle has closed: a candle still forming can slip back into the cloud
+      if (s.breakTime !== null && s.breakTime + barMs > Date.now()) return;
       if (s.state === 'entry' && s.roomAtr >= min && fresh) {
         raise({ type: 'entry', symbol: s.symbol, side: s.side, price: s.price, entry: s.entry, target: s.target, targetLabel: s.targetLabel, roomAtr: s.roomAtr, time: Date.now() }, s.breakTime);
       } else if (s.state === 'target' && fresh && seen.current.has(`entry|${s.symbol}|${s.side}|${s.breakTime ?? 'x'}`)) {

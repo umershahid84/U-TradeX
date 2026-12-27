@@ -242,6 +242,8 @@ export const toSchwabQuoteBody = (symbol: string, q: any, now = Date.now()) => {
     regularChange: n(quote.netChange) ?? (prev ? price - prev : null),
     regularChangePercent: n(quote.netPercentChange) ?? (prev ? ((price - prev) / prev) * 100 : null),
     previousClose: prev,
+    bid: n(quote.bidPrice),
+    ask: n(quote.askPrice),
     preMarketPrice: null, preMarketChange: null, preMarketChangePercent: null,
     postMarketPrice: null, postMarketChange: null, postMarketChangePercent: null,
   };

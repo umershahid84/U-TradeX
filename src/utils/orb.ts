@@ -94,7 +94,7 @@ interface Setup {
 
 /** The first valid breakout of the opening range in one day's bars, or null */
 const findSetup = (day: ChartData[], p: OrbParams): Setup | null => {
-  if (day.length < 6) return null;
+  if (day.length < 2) return null;
   const barMin = Math.max(1, Math.round((day[1].time - day[0].time) / 60_000));
   const inOr = day.filter((b) => etClock(b.time).minutes < OPEN + p.orMinutes);
   if (inOr.length < Math.max(1, Math.floor((p.orMinutes / barMin) * 0.8))) return null;
@@ -201,9 +201,11 @@ export interface OrbSignal {
 }
 
 /** Today's breakout from live bars, or null. Used to alert and to place the paper trade. */
-export const orbSignal = (bars: ChartData[], params: Partial<OrbParams> = {}): OrbSignal | null => {
+export const orbSignal = (bars: ChartData[], params: Partial<OrbParams> = {}, now = Date.now()): OrbSignal | null => {
   const p = { ...DEFAULT_ORB, ...params };
-  const days = regularByDay(bars);
+  // the rule needs a candle that CLOSED beyond the range: the one still forming does not count (the backtest never sees it either)
+  const barMs = bars.length > 1 ? Math.min(...bars.slice(-10).map((b, i, a) => (i ? b.time - a[i - 1].time : Infinity))) : 300_000;
+  const days = regularByDay(bars.filter((b) => b.time + barMs <= now));
   const keys = [...days.keys()].sort();
   if (!keys.length) return null;
   const date = keys[keys.length - 1];

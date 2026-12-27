@@ -1,10 +1,16 @@
 import { rememberName } from '../utils/symbolInfo';
 import axios from 'axios';
 import { ChartData, MarketFearGreed } from '../types';
+import { closeTime } from '../utils/marketCalendar';
+import { etClock } from '../utils/lateDay';
 
 // Free API endpoints for real market data
 // Using Yahoo Finance API (via query1.finance.yahoo.com)
 // This is a free public API that doesn't require an API key
+
+/** Who a price or candle came from */
+export type DataSource = 'moomoo' | 'schwab' | 'yahoo';
+export const sourceLabel = (s: DataSource): string => (s === 'moomoo' ? 'Moomoo' : s === 'schwab' ? 'Schwab' : 'Yahoo');
 
 export interface OptionChainData {
   strike: number;
@@ -30,6 +36,9 @@ export interface QuoteDetails {
   regularChange: number | null;
   regularChangePercent: number | null;
   previousClose: number | null;
+  /** Best bid and ask, when the feed gives them */
+  bid?: number | null;
+  ask?: number | null;
   preMarketPrice: number | null;
   preMarketChange: number | null;
   preMarketChangePercent: number | null;
@@ -59,7 +68,7 @@ export interface WatchQuote {
   postMarketChangePercent: number | null;
   overnightPrice?: number | null;
   overnightChangePercent?: number | null;
-  source?: 'moomoo' | 'yahoo';
+  source?: DataSource;
 }
 
 export interface ScanRow {
@@ -72,7 +81,7 @@ export interface ScanRow {
   volumeRatio: number | null;
   volume: number | null;
   session: string;
-  source: 'yahoo' | 'moomoo';
+  source: DataSource;
 }
 
 export interface OptionChain {
@@ -197,7 +206,7 @@ export class RealMarketDataService {
     includePrePost: boolean,
     /** 'yahoo' skips Moomoo (a full scan); 'scan' lets Moomoo serve a limited number of symbols */
     mode: 'yahoo' | 'scan'
-  ): Promise<{ bars: ChartData[]; source: 'moomoo' | 'yahoo' }> {
+  ): Promise<{ bars: ChartData[]; source: DataSource }> {
     const data = await this.apiGet<{ bars: ChartData[]; source?: string }>('chart', {
       symbol: this.normalizeSymbol(symbol),
       interval,
@@ -206,7 +215,7 @@ export class RealMarketDataService {
       ...(mode === 'yahoo' ? { yahoo: '1' } : { scan: '1' }),
     });
     if (!Array.isArray(data.bars) || data.bars.length === 0) throw new Error(`No market data returned for ${symbol}`);
-    return { bars: data.bars, source: data.source && data.source.includes('moomoo') ? 'moomoo' : 'yahoo' };
+    return { bars: data.bars, source: data.source?.includes('moomoo') ? 'moomoo' : data.source?.startsWith('schwab') ? 'schwab' : 'yahoo' };
   }
 
   // Get current quote for a symbol. Throws if no live price could be fetched
@@ -243,9 +252,23 @@ export class RealMarketDataService {
 
   // Regular-session close plus pre-market / after-hours moves for the header
   async getQuoteDetails(symbol: string): Promise<QuoteDetails> {
-    const q = await this.apiGet<QuoteDetails>('quote', { symbol: this.normalizeSymbol(symbol), prepost: 'true' }, 8000);
+    const q = await this.apiGet<QuoteDetails>('quote', { symbol: this.normalizeSymbol(symbol), prepost: 'true', book: '1' }, 8000);
     rememberName(symbol, q.name);
     return q;
+  }
+
+  /** The regular-session closing price of a symbol on a New York date, or null when the data does not show it yet */
+  async getClosingPrice(symbol: string, date: string): Promise<number | null> {
+    const end = closeTime(date);
+    if (Date.now() - end < 4 * 86_400_000) {
+      const bars = await this.fetchChartData(symbol, '5m', '5d', false).catch(() => [] as ChartData[]);
+      const last = bars.filter((b) => b.time < end && b.time >= end - 30 * 60_000).pop();
+      if (last) return last.close;
+    }
+    const age = (Date.now() - end) / 86_400_000;
+    const daily = await this.fetchChartData(symbol, '1d', age < 150 ? '6mo' : age < 700 ? '2y' : '5y', false);
+    const bar = daily.find((b) => (b.time % 86_400_000 === 0 ? new Date(b.time).toISOString().slice(0, 10) : etClock(b.time).date) === date);
+    return bar && age > 0.2 ? bar.close : null;
   }
 
   // Market-wide Fear & Greed index (CNN's, or an estimate if CNN is unreachable)
@@ -275,7 +298,7 @@ export class RealMarketDataService {
   }
 
   /** Gap / movers scan over the built-in list plus `extra` symbols (your watchlist) */
-  async getScan(extra: string[]): Promise<{ rows: ScanRow[]; universe: number; source: 'moomoo' | 'yahoo' }> {
+  async getScan(extra: string[]): Promise<{ rows: ScanRow[]; universe: number; source: DataSource }> {
     return this.apiGet('scan', { symbols: extra.join(',') }, 25000);
   }
 

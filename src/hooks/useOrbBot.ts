@@ -3,6 +3,7 @@ import { ChartData, Order, Position } from '../types';
 import { RealMarketDataService } from '../services/realMarketData';
 import { DEFAULT_ORB, OrbParams, orbSignal } from '../utils/orb';
 import { etClock } from '../utils/lateDay';
+import { closeMinutes, isTradingDay } from '../utils/marketCalendar';
 
 export interface OrbBotConfig {
   /** Watch the symbol for today's breakout and alert */
@@ -30,6 +31,9 @@ export const DEFAULT_BOT: OrbBotConfig = {
 
 const KEY = 'orbBot';
 const FIRED = 'orbBotFired';
+const OPEN_TRADE = 'orbBotOpen';
+// the backtested rule sells whatever is still open at the close: the bot does it this many minutes before the bell
+const FLAT_BEFORE_CLOSE = 5;
 const POLL_MS = 30_000;
 // a breakout older than this is reported but never traded: the entry price is gone
 const FRESH_MS = 15 * 60_000;
@@ -50,10 +54,27 @@ interface Deps {
   place: (order: Omit<Order, 'id' | 'status' | 'timestamp'>, takeProfit?: number, stopLoss?: number) => void;
 }
 
+interface BotTrade { symbol: string; side: 'long' | 'short'; qty: number; date: string }
+const loadTrade = (): BotTrade | null => {
+  try {
+    return JSON.parse(localStorage.getItem(OPEN_TRADE) ?? 'null');
+  } catch {
+    return null;
+  }
+};
+const saveTrade = (t: BotTrade | null) => {
+  try {
+    if (t) localStorage.setItem(OPEN_TRADE, JSON.stringify(t));
+    else localStorage.removeItem(OPEN_TRADE);
+  } catch {
+    /* storage unavailable */
+  }
+};
+
 /**
  * Rule-based paper bot (opening-range breakout). While "watch" is on it checks the symbol every 30 seconds during the
  * regular session, alerts on the day's first breakout and, if "auto" is on, places the paper trade with its stop and
- * target. It only ever uses the paper account, trades each symbol at most once a day and ignores stale signals.
+ * target, and closes what is still open just before the closing bell. It only ever uses the paper account, trades each symbol at most once a day and ignores stale signals.
  */
 export const useOrbBot = ({ equity, cash, positions, pushToast, place }: Deps) => {
   const [config, setConfig] = useState<OrbBotConfig>(load);
@@ -71,9 +92,9 @@ export const useOrbBot = ({ equity, cash, positions, pushToast, place }: Deps) =
 
   const check = useCallback(async (c: OrbBotConfig) => {
     const et = etClock(Date.now());
-    const open = et.weekday >= 1 && et.weekday <= 5 && et.minutes >= 9 * 60 + 30 && et.minutes < 16 * 60;
+    const open = isTradingDay(et.date) && et.minutes >= 9 * 60 + 30 && et.minutes < closeMinutes(et.date);
     if (!open) {
-      setStatus('Waiting for the regular session (9:30 am to 4:00 pm ET).');
+      setStatus('Waiting for the regular session (9:30 am to 4:00 pm ET, closed on market holidays).');
       return;
     }
     let bars: ChartData[];
@@ -131,6 +152,7 @@ export const useOrbBot = ({ equity, cash, positions, pushToast, place }: Deps) =
       const risk = Math.abs(last - sig.stop);
       const qty = Math.floor(Math.min((d.equity * c.riskPct) / 100 / risk, d.cash / last));
       if (risk > 0 && qty >= 1) {
+        saveTrade({ symbol: c.symbol, side: sig.side, qty, date: et.date });
         d.place({ symbol: c.symbol, type: 'market', side: long ? 'buy' : 'sell', quantity: qty, price: last }, sig.target, sig.stop);
         setStatus(`Paper trade placed: ${long ? 'bought' : 'sold short'} ${qty} ${c.symbol}. ${text}`);
         d.pushToast(`🤖 Bot ${long ? 'bought' : 'shorted'} ${qty} ${c.symbol}`, `Stop ${sig.stop.toFixed(2)} · target ${sig.target.toFixed(2)} (paper)`, c.symbol);
@@ -141,6 +163,27 @@ export const useOrbBot = ({ equity, cash, positions, pushToast, place }: Deps) =
     }
     setStatus(`Signal: ${text}`);
     d.pushToast(`ORB ${sig.side} signal on ${c.symbol}`, `Entry ~${last.toFixed(2)} · stop ${sig.stop.toFixed(2)} · target ${sig.target.toFixed(2)}`, c.symbol);
+  }, []);
+
+  // End of day: the bot's own trade is closed before the bell (or at the next open, if the app was closed at the time). This runs
+  // even when watching was turned off after the trade.
+  useEffect(() => {
+    const flatten = () => {
+      const t = loadTrade();
+      if (!t) return;
+      const pos = deps.current.positions.find((p) => p.symbol === t.symbol);
+      // stopped out, hit its target, or closed by hand: nothing left to do
+      if (!pos || Math.sign(pos.quantity) !== (t.side === 'long' ? 1 : -1)) return saveTrade(null);
+      const et = etClock(Date.now());
+      const open = isTradingDay(et.date) && et.minutes >= 9 * 60 + 30 && et.minutes < closeMinutes(et.date);
+      if (!open || (et.date === t.date && et.minutes < closeMinutes(et.date) - FLAT_BEFORE_CLOSE)) return;
+      const qty = Math.min(t.qty, Math.abs(pos.quantity));
+      saveTrade(null);
+      deps.current.place({ symbol: t.symbol, type: 'market', side: t.side === 'long' ? 'sell' : 'buy', quantity: qty, price: pos.currentPrice });
+      deps.current.pushToast(`🤖 Bot closed ${qty} ${t.symbol}`, 'End of day: the opening-range rule holds nothing overnight', t.symbol);
+    };
+    const id = setInterval(flatten, POLL_MS);
+    return () => clearInterval(id);
   }, []);
 
   useEffect(() => {

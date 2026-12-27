@@ -1,3 +1,4 @@
+import { closeTime } from './marketCalendar';
 import type { OptionChain } from '../services/realMarketData';
 
 // Estimated dealer gamma exposure (GEX) from open interest. Convention (the same one other GEX tools use):
@@ -36,8 +37,7 @@ export const computeGex = (chains: OptionChain[], spot: number, now = Date.now()
   type Row = { strike: number; oi: number; iv: number; years: number; sign: 1 | -1; g?: number };
   const rows: Row[] = [];
   for (const c of chains) {
-    // contracts expire at the 4pm New York close, about 20:30 UTC on average across the year
-    const expiry = Date.parse(`${c.expirationDate}T20:30:00Z`);
+    const expiry = closeTime(c.expirationDate);
     // a contract expiring today still has a few hours: never less than a quarter of a trading day
     const years = Math.max(expiry - now, 2 * 3600 * 1000) / YEAR_MS;
     for (const k of c.calls) if (k.openInterest > 0 && k.impliedVolatility > 0.01) rows.push({ strike: k.strike, oi: k.openInterest, iv: k.impliedVolatility, years, sign: 1, g: k.gamma });

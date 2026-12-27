@@ -1,4 +1,6 @@
-// US equity trading sessions, in New York time. Holidays are not modelled.
+// US equity trading sessions, in New York time, with market holidays and 1 pm early closes.
+import { closeMinutes, isTradingDay, nextDate } from './marketCalendar';
+
 export type Session = 'pre' | 'regular' | 'post' | 'overnight' | 'closed';
 
 export const SESSION_LABEL: Record<Session, string> = {
@@ -19,27 +21,29 @@ export const SESSION_COLOR: Record<Session, string> = {
 
 const fmt = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/New_York',
-  weekday: 'short',
-  hour: 'numeric',
-  minute: 'numeric',
-  hour12: false,
+  hourCycle: 'h23',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
 });
 
-const DAYS: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
-
 export const sessionAt = (ms: number): Session => {
-  const parts: Record<string, string> = {};
-  fmt.formatToParts(new Date(ms)).forEach((p) => (parts[p.type] = p.value));
-  const day = DAYS[parts.weekday];
-  const mins = (+parts.hour % 24) * 60 + +parts.minute;
+  const p: Record<string, string> = {};
+  fmt.formatToParts(new Date(ms)).forEach((x) => (p[x.type] = x.value));
+  const date = `${p.year}-${p.month}-${p.day}`;
+  const mins = +p.hour * 60 + +p.minute;
 
-  if (day === 6) return 'closed';
-  if (day === 0) return mins >= 20 * 60 ? 'overnight' : 'closed';
-  if (mins < 4 * 60) return 'overnight'; // after the previous evening's 8pm open (Mon: Sunday night)
+  // the overnight session runs from 8 pm into the next trading day's 4 am
+  if (mins >= 20 * 60) return isTradingDay(nextDate(date)) ? 'overnight' : 'closed';
+  if (!isTradingDay(date)) return 'closed';
+  if (mins < 4 * 60) return 'overnight';
   if (mins < 9 * 60 + 30) return 'pre';
-  if (mins < 16 * 60) return 'regular';
-  if (mins < 20 * 60) return 'post';
-  return day === 5 ? 'closed' : 'overnight';
+  const close = closeMinutes(date);
+  if (mins < close) return 'regular';
+  // after an early close, after-hours trading ends at 5 pm
+  return mins < (close < 16 * 60 ? 17 * 60 : 20 * 60) ? 'post' : 'closed';
 };
 
 export interface SessionBand {

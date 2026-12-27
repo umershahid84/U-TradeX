@@ -1,4 +1,5 @@
 import { ChartData } from '../types';
+import type { DataSource } from '../services/realMarketData';
 import { movingAverage, sourceValue } from './htfEma';
 import { etClock } from './lateDay';
 
@@ -58,7 +59,7 @@ export interface AirGapSetup {
   gapTo: number;
   score: number;
   /** Where the candles came from: Moomoo's live candles, or Yahoo (delayed) */
-  source: 'moomoo' | 'yahoo';
+  source: DataSource;
   /** Time of the newest candle used (a closed market shows the last session) */
   asOf: number;
   clouds: GapCloud[];
@@ -90,7 +91,7 @@ export const DEFAULT_GAP_OPTS: AirGapOpts = { freshBars: 6 };
  * cloud (above: long, below: short; inside it, the trend between the fast and slow clouds), and the target is the near
  * edge of the next cloud that way. Returns null when no cloud lies ahead or there is too little history.
  */
-export const findAirGap = (symbol: string, bars: ChartData[], dailyAtr: number | null, opts: Partial<AirGapOpts> = {}, source: 'moomoo' | 'yahoo' = 'yahoo'): AirGapSetup | null => {
+export const findAirGap = (symbol: string, bars: ChartData[], dailyAtr: number | null, opts: Partial<AirGapOpts> = {}, source: DataSource = 'yahoo'): AirGapSetup | null => {
   const o = { ...DEFAULT_GAP_OPTS, ...opts };
   const n = bars.length;
   if (n < 60) return null;
@@ -196,7 +197,7 @@ export interface CurlSetup {
   gapAtr: number;
   /** Rough number of candles until they cross at the current closing speed (null when they are not closing) */
   eta: number | null;
-  source: 'moomoo' | 'yahoo';
+  source: DataSource;
   asOf: number;
 }
 
@@ -205,7 +206,7 @@ export interface CurlSetup {
  * toward it and the two are within about one ATR and closing, so the 5/12 cloud may flip direction.
  * It is an early warning, earlier than a close through the cloud, and fails more often.
  */
-export const findCurl = (symbol: string, bars: ChartData[], source: 'moomoo' | 'yahoo' = 'yahoo'): CurlSetup | null => {
+export const findCurl = (symbol: string, bars: ChartData[], source: DataSource = 'yahoo'): CurlSetup | null => {
   const n = bars.length;
   if (n < 40) return null;
   const hl2 = bars.map((b) => sourceValue(b, 'hl2'));

@@ -23,6 +23,11 @@ export interface Order {
   realizedPnl?: number;
   /** Present when this record is the sale of an option contract (symbol is the underlying, prices are per share) */
   option?: { type: 'call' | 'put'; strike: number; expiry: string };
+  /** On a filled limit order: the limit that was asked for and when it was placed (price and timestamp are the fill's) */
+  limitPrice?: number;
+  placedAt?: number;
+  /** Set when an option left the account because it expired, not because it was sold */
+  note?: 'expired';
 }
 
 /** A stop that follows the price: it only ever moves in the profitable direction */
@@ -72,6 +77,9 @@ export interface OptionContract {
   /** When currentPremium last came from a real quote (otherwise it is a model estimate) */
   quotedAt?: number;
   openedAt?: number;
+  /** Sell all contracts when the option's own price reaches one of these */
+  takeProfit?: number;
+  stopLoss?: number;
 }
 
 export interface PaperTradingAccount {
@@ -85,6 +93,8 @@ export interface PaperTradingAccount {
   totalValue: number;
   pnl: number;
   pnlPercent: number;
+  /** Goes up by one with every trade or edit (not with price changes), to tell which copy of the account is newer */
+  rev?: number;
 }
 
 export interface TakeProfitStopLoss {

@@ -111,7 +111,8 @@ export const analyzeBias = (data: ChartData[]): BiasResult | null => {
 
   // 4b. VWAP, only meaningful on intraday bars
   const intraday = data.length > 1 && data[1].time - data[0].time < 20 * 60 * 60 * 1000;
-  if (intraday) {
+  // indexes have no volume, so no VWAP
+  if (intraday && data.slice(-50).some((d) => d.volume > 0)) {
     const vwap = last(calculateVWAP(data));
     const dist = (price - vwap) / vwap;
     signals.push({

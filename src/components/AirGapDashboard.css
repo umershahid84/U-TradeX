@@ -46,7 +46,7 @@
 .agd-pill.state.entry { background: rgba(41,98,255,.25); color: #7aa2ff; } .agd-pill.state.running { background: rgba(255,202,40,.15); color: #ffca28; }
 .agd-pill.warn { background: rgba(255,202,40,.15); color: #ffca28; }
 .agd-src { font-size: 9.5px; padding: 0 5px; border-radius: 3px; background: #2a2e4f; color: #8a8fb5; }
-.agd-src.moomoo { background: rgba(38,166,154,.18); color: #26a69a; }
+.agd-src.moomoo, .agd-src.schwab { background: rgba(38,166,154,.18); color: #26a69a; }
 .agd-boxes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0 6px; }
 .agd-boxes > div { background: #141938; border-radius: 6px; padding: 5px 7px; display: flex; flex-direction: column; }
 .agd-boxes small { font-size: 9px; letter-spacing: .4px; color: #8a8fb5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

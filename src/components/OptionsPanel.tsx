@@ -7,6 +7,7 @@ import { RealMarketDataService, OptionChainData } from '../services/realMarketDa
 import { OptionSide, RatedOption, daysToExpiry, rankOtmOptions, rankZeroDte } from '../utils/optionScoring';
 import { etClock } from '../utils/lateDay';
 import { HORIZONS, HorizonId, horizonExpiries, rankHorizon } from '../utils/optionHorizons';
+import { closeMinutes, isTradingDay } from '../utils/marketCalendar';
 import './OptionsPanel.css';
 
 interface OptionsPanelProps {
@@ -154,7 +155,7 @@ export const OptionsPanel: React.FC<OptionsPanelProps> = ({
   // 0DTE: the contracts that expire today (New York date). Only listed for names with daily expiries (SPY, QQQ, ...).
   const todayEt = etClock(Date.now());
   const zeroExpiry = expiryDates.includes(todayEt.date) ? todayEt.date : '';
-  const marketClosed = todayEt.weekday === 0 || todayEt.weekday === 6 || todayEt.minutes >= 16 * 60;
+  const marketClosed = !isTradingDay(todayEt.date) || todayEt.minutes >= closeMinutes(todayEt.date);
   const zeroChain = zeroExpiry ? chains[zeroExpiry] : undefined;
   const zeroBest = useMemo(
     () => ({

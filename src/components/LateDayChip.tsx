@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { RealMarketDataService } from '../services/realMarketData';
 import { lateDayPressure, LateDayRead, etClock } from '../utils/lateDay';
+import { closeMinutes, isTradingDay } from '../utils/marketCalendar';
 import './LateDayChip.css';
 
 interface Props {
@@ -18,7 +19,7 @@ export const LateDayChip: React.FC<Props> = ({ symbol }) => {
     const svc = RealMarketDataService.getInstance();
     const tick = async () => {
       const et = etClock(Date.now());
-      const show = et.weekday >= 1 && et.weekday <= 5 && et.minutes >= 14 * 60 && et.minutes < 20 * 60;
+      const show = isTradingDay(et.date) && et.minutes >= closeMinutes(et.date) - 120 && et.minutes < 20 * 60;
       if (!cancelled) setInWindow(show);
       if (!show) return;
       try {

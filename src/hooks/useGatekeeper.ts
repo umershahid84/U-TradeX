@@ -3,7 +3,7 @@ import { OptionChain, RealMarketDataService } from '../services/realMarketData';
 import type { ChartData } from '../types';
 import { etClock } from '../utils/lateDay';
 import { daysToExpiry } from '../utils/optionScoring';
-import { Book, ExpectedMove, Member, Node, Tracking, TrinityResult, buildBook, detectNode, expectedMoves, trackNode, trinity } from '../utils/gatekeeper';
+import { Book, ExpectedMove, Member, Node, Tracking, TrinityResult, buildBook, detectNode, detectPassedNode, expectedMoves, trackNode, trinity } from '../utils/gatekeeper';
 
 /** Any ticker with listed options; SPX, SPY and QQQ also get the Trinity comparison */
 export type GkSymbol = string;
@@ -70,12 +70,23 @@ export function useGatekeeper(symbol: GkSymbol) {
     const book = buildBook(have, spot, now);
     const zc = chains.current[plan.current.zero];
     const zero = zc ? buildBook([zc], spot, now) : null;
-    const node = book ? detectNode(book.strikes, spot, book.king) : null;
     // the newest session's regular-hours candles against the node
     const lastDay = etClock(bars.current[bars.current.length - 1].time).date;
     const todays = bars.current.filter((b) => etClock(b.time).date === lastDay);
     const today = etClock(now).date;
-    const tracking = node ? trackNode(todays, node) : null;
+    // only finished candles can end a test; the one still forming just shows that price is at the node
+    const barMs = 300_000;
+    const lastBar = todays[todays.length - 1];
+    const live = lastBar && lastBar.time + barMs > now ? lastBar : null;
+    const done = live ? todays.slice(0, -1) : todays;
+    let node = book ? detectNode(book.strikes, spot, book.king) : null;
+    let tracking = node ? trackNode(done, node, undefined, live) : null;
+    if (book && !node) {
+      // nothing ahead: was a node broken on the way here in the last hour?
+      const passed = detectPassedNode(book.strikes, spot, book.king, done.slice(-13));
+      const t = passed ? trackNode(done, passed, undefined, live) : null;
+      if (passed && t?.state === 'BREAK') { node = passed; tracking = t; }
+    }
     const moves = expectedMoves(all, spot, now);
     const own: Member = { symbol, regime: book ? (book.net >= 0 ? 'positive' : 'negative') : null, net: book?.net ?? null, spot, zeroGamma: book?.zeroGamma ?? null };
     const list: Member[] = !inTrinity(symbol) ? [] : TRINITY.map((m) => (m.symbol === symbol ? own : members.current[m.symbol] ?? { symbol: m.symbol, regime: null, net: null, spot: null, zeroGamma: null }));

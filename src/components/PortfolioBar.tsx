@@ -5,13 +5,14 @@ import './PortfolioBar.css';
 
 interface PortfolioBarProps {
   account: PaperTradingAccount;
+  available: number;
   onReset: () => void;
 }
 
 const money = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 
 /** One-line portfolio summary (value and P&L) that opens the full portfolio as a dropdown */
-export const PortfolioBar: React.FC<PortfolioBarProps> = ({ account, onReset }) => {
+export const PortfolioBar: React.FC<PortfolioBarProps> = ({ account, available, onReset }) => {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -55,7 +56,7 @@ export const PortfolioBar: React.FC<PortfolioBarProps> = ({ account, onReset }) 
 
       {open && (
         <div className="portfolio-dropdown">
-          <Portfolio account={account} onReset={onReset} />
+          <Portfolio account={account} available={available} onReset={onReset} />
         </div>
       )}
     </div>

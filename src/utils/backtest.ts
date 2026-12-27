@@ -39,8 +39,9 @@ const sim = (bars: ChartData[], i: number, day: string, side: 'long' | 'short', 
   for (; j < bars.length && etClock(bars[j].time).date === day; j++) {
     const b = bars[j];
     // stop first when one candle touches both
-    if (side === 'long' ? b.low <= stop : b.high >= stop) return { out: 'stop' as const, px: stop };
-    if (side === 'long' ? b.high >= target : b.low <= target) return { out: 'target' as const, px: target };
+    // a candle that opens beyond a level fills at its open, not at the better level price
+    if (side === 'long' ? b.low <= stop : b.high >= stop) return { out: 'stop' as const, px: side === 'long' ? Math.min(b.open, stop) : Math.max(b.open, stop) };
+    if (side === 'long' ? b.high >= target : b.low <= target) return { out: 'target' as const, px: side === 'long' ? Math.max(b.open, target) : Math.min(b.open, target) };
   }
   return { out: 'eod' as const, px: bars[Math.max(i, j - 1)].close };
 };

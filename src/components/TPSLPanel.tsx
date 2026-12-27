@@ -28,6 +28,18 @@ export const TPSLPanel: React.FC<TPSLPanelProps> = ({ positions, onSet }) => {
       return;
     }
 
+    if (!tp && !sl) {
+      alert('Enter a take profit, a stop loss or both');
+      return;
+    }
+    // a level on the wrong side of the price would close the position at once
+    const pos = positions.find((p) => p.symbol === selectedSymbol);
+    if (pos) {
+      const long = pos.quantity > 0;
+      if (tp && (long ? tp <= pos.currentPrice : tp >= pos.currentPrice)) return alert(`Take profit must be ${long ? 'above' : 'below'} the current price of $${pos.currentPrice.toFixed(2)}`);
+      if (sl && (long ? sl >= pos.currentPrice : sl <= pos.currentPrice)) return alert(`Stop loss must be ${long ? 'below' : 'above'} the current price of $${pos.currentPrice.toFixed(2)}`);
+    }
+
     onSet({
       symbol: selectedSymbol,
       takeProfit: tp,
