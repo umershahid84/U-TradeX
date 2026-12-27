@@ -1,0 +1,74 @@
+/*
+ * The app's colours and text size, in one place. Every component uses these names, so the dark and light themes and the text
+ * size setting (Layout menu) change everything together. Text colours keep at least 4.5:1 contrast on the panels.
+ */
+:root { --fs: 1; }
+
+/* the chart can have its own background: everything drawn on it then uses that theme's colours */
+:root,
+[data-chart-theme='dark'] {
+  --bg: #0a0d12;
+  --bg2: #0f131a;
+  --panel: #141922;
+  --raised: #1c232f;
+  --line: #28313f;
+  --line2: #3b4758;
+  --text: #e6eaf0;
+  --strong: #ffffff;
+  --text2: #c2cad6;
+  --muted: #98a4b5;
+  --faint: #8390a2;
+  --up: #33c7a6;
+  --up-bg: #178a73;
+  --down: #ff7272;
+  --down-bg: #cf3f45;
+  --accent: #6b9bff;
+  --accent-bg: #2962ff;
+  --accent-soft: rgba(80, 135, 255, 0.16);
+  --warn: #f3bd4e;
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  --on-chart: rgba(20, 25, 34, 0.94);
+  color-scheme: dark;
+}
+
+:root[data-theme='light'],
+[data-chart-theme='light'] {
+  --bg: #eef1f6;
+  --bg2: #f8f9fc;
+  --panel: #ffffff;
+  --raised: #f0f3f8;
+  --line: #d8dee8;
+  --line2: #b5bfce;
+  --text: #1a212d;
+  --strong: #0b1018;
+  --text2: #364152;
+  --muted: #566173;
+  --faint: #667184;
+  --up: #0a7d67;
+  --up-bg: #0b8a71;
+  --down: #c9302f;
+  --down-bg: #cf3f45;
+  --accent: #1f56e0;
+  --accent-bg: #2962ff;
+  --accent-soft: rgba(41, 98, 255, 0.1);
+  --warn: #8f5b00;
+  --shadow: 0 12px 32px rgba(30, 45, 75, 0.2);
+  --on-chart: rgba(255, 255, 255, 0.95);
+  color-scheme: light;
+}
+
+/* fear to greed, puts to calls: the same colours on both themes */
+:root { --scale: linear-gradient(90deg, #ef5350, #ffca28 50%, #26a69a); }
+[data-chart-theme] { color: var(--text); }
+
+/* prices line up in columns and do not jiggle as they change */
+body { font-variant-numeric: tabular-nums; }
+button, input, select, textarea { font-family: inherit; font-variant-numeric: inherit; }
+:where(button, input, select, textarea, a, summary, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+* { scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
+.icon { display: block; flex: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

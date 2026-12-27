@@ -1,19 +1,20 @@
 import React from 'react';
+import { Icon } from './Icon';
 import './SidebarTabs.css';
 
 export type SidebarTab = 'watchlist' | 'scanner' | 'bots' | 'trade' | 'options' | 'sentiment' | 'politicians' | 'airgaps' | 'gatekeeper' | 'backtest';
 
-export const TAB_META: { id: SidebarTab; label: string; icon: string }[] = [
-  { id: 'watchlist', label: 'Watchlist', icon: '⭐' },
-  { id: 'scanner', label: 'Scanner', icon: '📡' },
-  { id: 'airgaps', label: 'AirGap', icon: '↕️' },
-  { id: 'gatekeeper', label: 'Gatekeeper', icon: '🚪' },
-  { id: 'backtest', label: 'Backtest', icon: '🧪' },
-  { id: 'bots', label: 'Bots', icon: '🤖' },
-  { id: 'trade', label: 'Trade', icon: '💱' },
-  { id: 'options', label: 'Options', icon: '🎯' },
-  { id: 'sentiment', label: 'Sentiment', icon: '🌡️' },
-  { id: 'politicians', label: 'Congress', icon: '🏛' },
+export const TAB_META: { id: SidebarTab; label: string }[] = [
+  { id: 'watchlist', label: 'Watchlist' },
+  { id: 'scanner', label: 'Scanner' },
+  { id: 'airgaps', label: 'Air Gaps' },
+  { id: 'gatekeeper', label: 'Gatekeeper' },
+  { id: 'backtest', label: 'Backtest' },
+  { id: 'bots', label: 'Bots' },
+  { id: 'trade', label: 'Trade' },
+  { id: 'options', label: 'Options' },
+  { id: 'sentiment', label: 'Sentiment' },
+  { id: 'politicians', label: 'Congress' },
 ];
 
 interface SidebarTabsProps {
@@ -39,7 +40,7 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({ active, onChange, onCo
         className={active === t.id ? 'active' : ''}
         onClick={() => onChange(t.id)}
       >
-        <span className="tab-icon">{t.icon}</span>
+        <span className="tab-icon"><Icon name={t.id} /></span>
         {t.label}
       </button>
     ))}

@@ -1,13 +1,13 @@
 .drawing-rail {
   flex: 0 0 40px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0;
-  background: #101431; border-right: 1px solid #2a2e4f;
+  background: var(--bg2); border-right: 1px solid var(--line);
 }
 .rail-btn {
   width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; padding: 0;
-  background: transparent; border: 1px solid transparent; border-radius: 6px; color: #e0e0e0;
-  font-size: 15px; cursor: pointer; transition: background 0.15s;
+  background: transparent; border: 1px solid transparent; border-radius: 6px; color: var(--text);
+  font-size: calc(15px * var(--fs)); cursor: pointer; transition: background 0.15s;
 }
-.rail-btn:hover { background: #1f2450; border-color: #3a3e6f; }
-.rail-btn.active { background: #2196F3; border-color: #2196F3; }
-.rail-btn.danger:hover { background: rgba(239, 83, 80, 0.25); border-color: #ef5350; }
-.rail-sep { width: 20px; height: 1px; background: #2a2e4f; margin: 4px 0; }
+.rail-btn:hover { background: var(--raised); border-color: var(--line2); }
+.rail-btn.active { background: var(--accent-bg); border-color: var(--accent); }
+.rail-btn.danger:hover { background: rgba(239, 83, 80, 0.25); border-color: var(--down); }
+.rail-sep { width: 20px; height: 1px; background: var(--line); margin: 4px 0; }

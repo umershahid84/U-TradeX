@@ -22,7 +22,7 @@ const Sparkline: React.FC<{ points: { value: number }[] }> = ({ points }) => {
   const up = vals[vals.length - 1] >= vals[0];
   return (
     <svg viewBox="0 0 300 50" className="bot-spark" role="img" aria-label="Equity curve">
-      <polyline points={path} fill="none" stroke={up ? '#26a69a' : '#ef5350'} strokeWidth="2" />
+      <polyline points={path} fill="none" stroke={up ? 'var(--up)' : 'var(--down)'} strokeWidth="2" />
     </svg>
   );
 };

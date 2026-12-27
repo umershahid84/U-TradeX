@@ -1,5 +1,5 @@
 .trading-panel {
-  background: #141938;
+  background: var(--panel);
   border-radius: 8px;
   padding: 20px;
   height: 100%;
@@ -7,9 +7,9 @@
 }
 
 .panel-title {
-  color: #e0e0e0;
+  color: var(--text);
   margin-bottom: 16px;
-  font-size: 18px;
+  font-size: calc(18px * var(--fs));
   font-weight: 600;
 }
 
@@ -22,18 +22,17 @@
 .order-type-selector button {
   flex: 1;
   padding: 8px;
-  background: #1a1e3f;
-  border: 1px solid #2a2e4f;
+  background: var(--raised);
+  border: 1px solid var(--line);
   border-radius: 4px;
-  color: #a0a0a0;
+  color: var(--muted);
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .order-type-selector button.active {
-  background: #2a3a8f;
-  border-color: #3a4aaf;
-  color: #e0e0e0;
+  background: var(--accent-bg); color: #fff;
+  border-color: var(--accent);
 }
 
 .order-form {
@@ -49,24 +48,24 @@
 }
 
 .form-group label {
-  color: #a0a0a0;
-  font-size: 12px;
+  color: var(--muted);
+  font-size: calc(13px * var(--fs));
   font-weight: 500;
   text-transform: uppercase;
 }
 
 .form-group input {
   padding: 10px;
-  background: #1a1e3f;
-  border: 1px solid #2a2e4f;
+  background: var(--raised);
+  border: 1px solid var(--line);
   border-radius: 4px;
-  color: #e0e0e0;
-  font-size: 14px;
+  color: var(--text);
+  font-size: calc(14px * var(--fs));
 }
 
 .form-group input:focus {
   outline: none;
-  border-color: #3a4aaf;
+  border-color: var(--accent);
 }
 
 .side-selector {
@@ -86,28 +85,28 @@
 
 .side-selector button.buy {
   background: transparent;
-  border-color: #26a69a;
-  color: #26a69a;
+  border-color: var(--up);
+  color: var(--up);
 }
 
 .side-selector button.buy.active {
-  background: #26a69a;
+  background: var(--up-bg);
   color: white;
 }
 
 .side-selector button.sell {
   background: transparent;
-  border-color: #ef5350;
-  color: #ef5350;
+  border-color: var(--down);
+  color: var(--down);
 }
 
 .side-selector button.sell.active {
-  background: #ef5350;
+  background: var(--down-bg);
   color: white;
 }
 
 .order-summary {
-  background: #1a1e3f;
+  background: var(--raised);
   border-radius: 4px;
   padding: 12px;
   display: flex;
@@ -118,14 +117,14 @@
 .summary-row {
   display: flex;
   justify-content: space-between;
-  color: #a0a0a0;
-  font-size: 13px;
+  color: var(--muted);
+  font-size: calc(13.5px * var(--fs));
 }
 
 .summary-row .price,
 .summary-row .cost,
 .summary-row .balance {
-  color: #e0e0e0;
+  color: var(--text);
   font-weight: 500;
 }
 
@@ -133,31 +132,34 @@
   padding: 12px;
   border: none;
   border-radius: 4px;
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .submit-btn.buy {
-  background: #26a69a;
+  background: var(--up-bg);
   color: white;
 }
 
 .submit-btn.buy:hover:not(:disabled) {
-  background: #2cb8a9;
+  background: var(--up-bg);
 }
 
 .submit-btn.sell {
-  background: #ef5350;
+  background: var(--down-bg);
   color: white;
 }
 
 .submit-btn.sell:hover:not(:disabled) {
-  background: #f26663;
+  background: var(--down-bg);
 }
 
 .submit-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
+.form-hint { color: var(--muted); font-size: calc(12px * var(--fs)); line-height: 1.4; }
+.exit-inputs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.form-group .exit-inputs input { width: 100%; box-sizing: border-box; }

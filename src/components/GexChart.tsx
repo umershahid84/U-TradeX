@@ -52,28 +52,28 @@ export const GexChart: React.FC<{ d: GatekeeperData }> = ({ d }) => {
         </label>
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="gk-svg" role="img" aria-label="Gamma exposure by strike">
-        <rect x={L} y={T} width={W - L - R} height={H - T - B} fill="#0d1030" />
-        <line x1={L} x2={W - R} y1={mid} y2={mid} stroke="#2a2e4f" />
+        <rect x={L} y={T} width={W - L - R} height={H - T - B} fill="var(--bg2)" />
+        <line x1={L} x2={W - R} y1={mid} y2={mid} stroke="var(--line2)" />
         {rows.map((r) => (
           <g key={r.strike}>
-            {r.call > 0 && <rect x={x(r.strike) - bw / 2} y={yBar(r.call)} width={bw} height={mid - yBar(r.call)} fill="#26a69a" />}
-            {r.put < 0 && <rect x={x(r.strike) - bw / 2} y={mid} width={bw} height={yBar(r.put) - mid} fill="#ef5350" />}
+            {r.call > 0 && <rect x={x(r.strike) - bw / 2} y={yBar(r.call)} width={bw} height={mid - yBar(r.call)} fill="var(--up)" />}
+            {r.put < 0 && <rect x={x(r.strike) - bw / 2} y={mid} width={bw} height={yBar(r.put) - mid} fill="var(--down)" />}
           </g>
         ))}
-        <path d={line} fill="none" stroke="#5c7cfa" strokeWidth="1.6" />
-        {inRange(prof.flip) && <line x1={x(prof.flip!)} x2={x(prof.flip!)} y1={T} y2={H - B} stroke="#ff9800" strokeWidth="1.5" />}
-        <line x1={x(d.spot)} x2={x(d.spot)} y1={T} y2={H - B} stroke="#9fa8da" strokeDasharray="3 3" />
-        {inRange(prof.callWall) && <text x={x(prof.callWall!)} y={T + 22} fill="#26a69a" fontSize="9" textAnchor={x(prof.callWall!) > W * 0.7 ? "end" : "middle"}>Call Wall {prof.callWall}</text>}
-        {inRange(prof.putWall) && <text x={x(prof.putWall!)} y={H - B - 14} fill="#ef5350" fontSize="9" textAnchor="middle">Put Wall {prof.putWall}</text>}
-        {inRange(prof.flip) && <text x={x(prof.flip!)} y={T - 14} fill="#ff9800" fontSize="9" textAnchor="middle">{prof.flip!.toFixed(2)}</text>}
-        <text x={x(d.spot)} y={T - 4} fill="#cfd2e8" fontSize="9" textAnchor="middle">{d.spot.toFixed(2)}</text>
-        <text x={L} y={T + 9} fill="#6e7391" fontSize="8">{short(maxBar)}</text>
-        <text x={L} y={H - B - 3} fill="#6e7391" fontSize="8">{short(maxBar)}</text>
-        <text x={W - R} y={T + 9} fill="#5c7cfa" fontSize="8" textAnchor="end">{short(maxAgg)}</text>
-        <text x={W - R} y={H - B - 3} fill="#5c7cfa" fontSize="8" textAnchor="end">-{short(maxAgg)}</text>
-        <text x={L} y={H - 6} fill="#8a8fb5" fontSize="9">{lo}</text>
-        <text x={W / 2} y={H - 6} fill="#8a8fb5" fontSize="9" textAnchor="middle">{Math.round((lo + hi) / 2)}  (strike price)</text>
-        <text x={W - R} y={H - 6} fill="#8a8fb5" fontSize="9" textAnchor="end">{hi}</text>
+        <path d={line} fill="none" stroke="var(--accent)" strokeWidth="1.6" />
+        {inRange(prof.flip) && <line x1={x(prof.flip!)} x2={x(prof.flip!)} y1={T} y2={H - B} stroke="var(--warn)" strokeWidth="1.5" />}
+        <line x1={x(d.spot)} x2={x(d.spot)} y1={T} y2={H - B} stroke="var(--muted)" strokeDasharray="3 3" />
+        {inRange(prof.callWall) && <text x={x(prof.callWall!)} y={T + 22} fill="var(--up)" fontSize="9" textAnchor={x(prof.callWall!) > W * 0.7 ? "end" : "middle"}>Call Wall {prof.callWall}</text>}
+        {inRange(prof.putWall) && <text x={x(prof.putWall!)} y={H - B - 14} fill="var(--down)" fontSize="9" textAnchor="middle">Put Wall {prof.putWall}</text>}
+        {inRange(prof.flip) && <text x={x(prof.flip!)} y={T - 14} fill="var(--warn)" fontSize="9" textAnchor="middle">{prof.flip!.toFixed(2)}</text>}
+        <text x={x(d.spot)} y={T - 4} fill="var(--text)" fontSize="9" textAnchor="middle">{d.spot.toFixed(2)}</text>
+        <text x={L} y={T + 9} fill="var(--muted)" fontSize="8">{short(maxBar)}</text>
+        <text x={L} y={H - B - 3} fill="var(--muted)" fontSize="8">{short(maxBar)}</text>
+        <text x={W - R} y={T + 9} fill="var(--accent)" fontSize="8" textAnchor="end">{short(maxAgg)}</text>
+        <text x={W - R} y={H - B - 3} fill="var(--accent)" fontSize="8" textAnchor="end">-{short(maxAgg)}</text>
+        <text x={L} y={H - 6} fill="var(--muted)" fontSize="9">{lo}</text>
+        <text x={W / 2} y={H - 6} fill="var(--muted)" fontSize="9" textAnchor="middle">{Math.round((lo + hi) / 2)}  (strike price)</text>
+        <text x={W - R} y={H - 6} fill="var(--muted)" fontSize="9" textAnchor="end">{hi}</text>
       </svg>
       <div className="gk-legend"><span className="c">● Call</span><span className="p">● Put</span><span className="a">━ Aggregate GEX</span><span className="f">━ Gamma flip</span><span className="l">┅ Last price</span></div>
       <div className="gk-chart-facts">

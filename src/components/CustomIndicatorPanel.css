@@ -1,8 +1,8 @@
 .custom-indicator-panel {
-  background: #141938;
+  background: var(--panel);
   border-radius: 8px;
   padding: 16px;
-  color: #e0e0e0;
+  color: var(--text);
 }
 
 .custom-indicator-panel .panel-header {
@@ -14,81 +14,81 @@
 
 .custom-indicator-panel h3 {
   margin: 0;
-  font-size: 16px;
+  font-size: calc(16px * var(--fs));
   font-weight: 600;
-  color: #e0e0e0;
+  color: var(--text);
 }
 
 .custom-indicator-panel .add-btn {
   padding: 6px 12px;
-  background: #4CAF50;
+  background: var(--up-bg);
   border: none;
   border-radius: 4px;
   color: white;
   cursor: pointer;
-  font-size: 12px;
+  font-size: calc(13px * var(--fs));
   font-weight: 600;
   transition: background 0.2s;
 }
 
 .custom-indicator-panel .add-btn:hover {
-  background: #45a049;
+  background: var(--up-bg);
 }
 
 .indicator-form {
-  background: #1a1e3f;
+  background: var(--raised);
   padding: 16px;
   border-radius: 4px;
   margin-bottom: 16px;
 }
 
-.form-group {
+.custom-indicator-panel .form-group {
   margin-bottom: 12px;
 }
 
-.form-group label {
+.custom-indicator-panel .form-group label {
   display: block;
   margin-bottom: 6px;
-  font-size: 12px;
+  font-size: calc(13px * var(--fs));
   font-weight: 600;
-  color: #a0a0a0;
+  color: var(--muted);
 }
 
-.form-group input[type="text"],
-.form-group textarea {
+.custom-indicator-panel .form-group input[type="text"],
+.custom-indicator-panel .form-group textarea {
   width: 100%;
   padding: 8px;
-  background: #0a0e27;
-  border: 1px solid #2a2e4f;
+  background: var(--bg);
+  border: 1px solid var(--line);
   border-radius: 4px;
-  color: #e0e0e0;
-  font-size: 12px;
+  color: var(--text);
+  font-size: calc(13px * var(--fs));
   font-family: 'Courier New', monospace;
 }
 
-.form-group textarea {
+.custom-indicator-panel .form-group textarea {
   resize: vertical;
   min-height: 80px;
 }
 
-.form-group input[type="color"] {
+.custom-indicator-panel .form-group input[type="color"] {
   width: 60px;
   height: 32px;
   padding: 2px;
-  background: #0a0e27;
-  border: 1px solid #2a2e4f;
+  background: var(--bg);
+  border: 1px solid var(--line);
   border-radius: 4px;
   cursor: pointer;
 }
 
-.form-group input[type="number"] {
+.custom-indicator-panel .form-group input[type="number"] {
   width: 80px;
   padding: 8px;
-  background: #0a0e27;
-  border: 1px solid #2a2e4f;
+  background: var(--bg);
+  border: 1px solid var(--line);
   border-radius: 4px;
-  color: #e0e0e0;
-  font-size: 12px;
+  color: var(--text);
+  font-size: calc(13px * var(--fs));
 }
 
 .form-row {
@@ -100,26 +100,26 @@
 .help-text {
   display: block;
   margin-top: 4px;
-  font-size: 10px;
-  color: #7a7e9f;
+  font-size: calc(11px * var(--fs));
+  color: var(--muted);
   line-height: 1.4;
 }
 
 .submit-btn {
   width: 100%;
   padding: 10px;
-  background: #2196F3;
+  background: var(--accent-bg);
   border: none;
   border-radius: 4px;
   color: white;
   cursor: pointer;
-  font-size: 13px;
+  font-size: calc(13.5px * var(--fs));
   font-weight: 600;
   transition: background 0.2s;
 }
 
 .submit-btn:hover {
-  background: #1976D2;
+  background: var(--accent-bg);
 }
 
 .indicators-list {
@@ -128,9 +128,9 @@
 
 .indicators-list h4 {
   margin: 0 0 8px 0;
-  font-size: 12px;
+  font-size: calc(13px * var(--fs));
   font-weight: 600;
-  color: #a0a0a0;
+  color: var(--muted);
 }
 
 .indicator-item {
@@ -138,7 +138,7 @@
   justify-content: space-between;
   align-items: center;
   padding: 8px;
-  background: #1a1e3f;
+  background: var(--raised);
   border-radius: 4px;
   margin-bottom: 6px;
 }
@@ -157,60 +157,60 @@
 }
 
 .indicator-name {
-  font-size: 12px;
-  color: #e0e0e0;
+  font-size: calc(13px * var(--fs));
+  color: var(--text);
 }
 
 .remove-btn {
   padding: 4px 8px;
   background: transparent;
-  border: 1px solid #ef5350;
+  border: 1px solid var(--down);
   border-radius: 4px;
-  color: #ef5350;
+  color: var(--down);
   cursor: pointer;
-  font-size: 10px;
+  font-size: calc(11px * var(--fs));
   transition: all 0.2s;
 }
 
 .remove-btn:hover {
-  background: #ef5350;
+  background: var(--down-bg);
   color: white;
 }
 
 .help-section {
   margin-top: 16px;
   padding-top: 16px;
-  border-top: 1px solid #2a2e4f;
+  border-top: 1px solid var(--line);
 }
 
 .help-section h4 {
   margin: 0 0 12px 0;
-  font-size: 12px;
+  font-size: calc(13px * var(--fs));
   font-weight: 600;
-  color: #a0a0a0;
+  color: var(--muted);
 }
 
 .example {
   margin-bottom: 12px;
   padding: 8px;
-  background: #1a1e3f;
+  background: var(--raised);
   border-radius: 4px;
 }
 
 .example strong {
   display: block;
   margin-bottom: 4px;
-  font-size: 11px;
-  color: #4CAF50;
+  font-size: calc(12px * var(--fs));
+  color: var(--up);
 }
 
 .example code {
   display: block;
   padding: 6px;
-  background: #0a0e27;
+  background: var(--bg);
   border-radius: 3px;
-  color: #00BCD4;
-  font-size: 10px;
+  color: var(--accent);
+  font-size: calc(11px * var(--fs));
   font-family: 'Courier New', monospace;
   overflow-x: auto;
   white-space: pre-wrap;
@@ -222,60 +222,60 @@
 
 @media (max-width: 900px) {
   .custom-indicator-panel { width: 100%; }
-  .form-group input, .form-group textarea, .form-group select { font-size: 16px; }
+  .form-group input, .form-group textarea, .form-group select { font-size: calc(16px * var(--fs)); }
 }
 
-.custom-indicator-panel .add-btn.cancel { background: #5a5f8a; }
+.custom-indicator-panel .add-btn.cancel { background: var(--faint); }
 
 .lang-tabs { display: flex; gap: 6px; margin-bottom: 12px; }
 .lang-tabs button {
-  flex: 1; padding: 6px 10px; background: #0f1330; border: 1px solid #2a2e4f;
-  border-radius: 4px; color: #a0a0a0; cursor: pointer; font-size: 12px; font-weight: 600;
+  flex: 1; padding: 6px 10px; background: var(--bg2); border: 1px solid var(--line);
+  border-radius: 4px; color: var(--muted); cursor: pointer; font-size: calc(13px * var(--fs)); font-weight: 600;
 }
-.lang-tabs button.active { background: #2962ff; border-color: #2962ff; color: #fff; }
+.lang-tabs button.active { background: var(--accent-bg); border-color: var(--accent); color: #fff; }
 
-.form-group select {
-  width: 100%; padding: 8px; background: #0f1330; border: 1px solid #2a2e4f;
-  border-radius: 4px; color: #e0e0e0; font-size: 13px;
+.custom-indicator-panel .form-group select {
+  width: 100%; padding: 8px; background: var(--bg2); border: 1px solid var(--line);
+  border-radius: 4px; color: var(--text); font-size: calc(13.5px * var(--fs));
 }
 
 .code-editor {
-  font-family: Consolas, 'Courier New', monospace; font-size: 12px; line-height: 1.5;
+  font-family: Consolas, 'Courier New', monospace; font-size: calc(13px * var(--fs)); line-height: 1.5;
   white-space: pre; overflow: auto; tab-size: 4; resize: vertical;
 }
 
-.empty-note { font-size: 12px; color: #8a8fb5; margin: 4px 0 12px; }
+.empty-note { font-size: calc(13px * var(--fs)); color: var(--muted); margin: 4px 0 12px; }
 
-.indicator-card { background: #1a1e3f; border-radius: 4px; margin-bottom: 8px; padding: 8px 10px; }
+.indicator-card { background: var(--raised); border-radius: 4px; margin-bottom: 8px; padding: 8px 10px; }
 .indicator-card .indicator-item { display: flex; justify-content: space-between; align-items: center; background: none; padding: 0; margin: 0; }
 .indicator-card .indicator-info { display: flex; align-items: center; gap: 8px; cursor: pointer; }
-.lang-badge { font-size: 10px; padding: 1px 6px; border-radius: 8px; background: #2a2e4f; color: #a0a8ff; }
+.lang-badge { font-size: calc(11px * var(--fs)); padding: 1px 6px; border-radius: 8px; background: var(--line); color: var(--accent); }
 .indicator-actions { display: flex; gap: 6px; }
 .indicator-actions button {
-  background: #0f1330; border: 1px solid #2a2e4f; color: #e0e0e0; border-radius: 4px;
-  cursor: pointer; width: 26px; height: 26px; font-size: 12px;
+  background: var(--bg2); border: 1px solid var(--line); color: var(--text); border-radius: 4px;
+  cursor: pointer; width: 26px; height: 26px; font-size: calc(13px * var(--fs));
 }
-.indicator-actions .remove-btn:hover { background: #ef5350; border-color: #ef5350; }
-.indicator-actions .edit-btn:hover { background: #2962ff; border-color: #2962ff; }
+.indicator-actions .remove-btn:hover { background: var(--down-bg); border-color: var(--down); }
+.indicator-actions .edit-btn:hover { background: var(--accent-bg); border-color: var(--accent); }
 
 .indicator-error {
   margin-top: 8px; padding: 6px 8px; background: rgba(239, 83, 80, 0.15);
-  border-left: 3px solid #ef5350; color: #ff8a80; font-size: 12px;
+  border-left: 3px solid var(--down); color: var(--down); font-size: calc(13px * var(--fs));
   font-family: Consolas, 'Courier New', monospace; white-space: pre-wrap;
 }
 .indicator-warning {
   margin-top: 6px; padding: 4px 8px; background: rgba(255, 193, 7, 0.1);
-  border-left: 3px solid #ffc107; color: #ffd54f; font-size: 11px;
+  border-left: 3px solid var(--warn); color: var(--warn); font-size: calc(12px * var(--fs));
 }
 
 .indicator-inputs { margin-top: 8px; display: grid; gap: 6px; }
-.input-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12px; color: #c0c4e0; }
+.input-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: calc(13px * var(--fs)); color: var(--text2); }
 .input-row input[type='number'], .input-row input[type='text'], .input-row select {
-  width: 110px; padding: 4px 6px; background: #0f1330; border: 1px solid #2a2e4f;
-  border-radius: 4px; color: #e0e0e0; font-size: 12px;
+  width: 110px; padding: 4px 6px; background: var(--bg2); border: 1px solid var(--line);
+  border-radius: 4px; color: var(--text); font-size: calc(13px * var(--fs));
 }
 
-.help-toggle { background: none; border: none; color: #8a8fb5; cursor: pointer; font-size: 12px; padding: 4px 0; }
-.help-section p { font-size: 11px; line-height: 1.5; margin: 6px 0; color: #b0b4d0; }
-.help-section .muted { color: #787b9a; }
-.help-section code { background: #0f1330; padding: 1px 4px; border-radius: 3px; }
+.help-toggle { background: none; border: none; color: var(--muted); cursor: pointer; font-size: calc(13px * var(--fs)); padding: 4px 0; }
+.help-section p { font-size: calc(12px * var(--fs)); line-height: 1.5; margin: 6px 0; color: var(--text2); }
+.help-section .muted { color: var(--muted); }
+.help-section code { background: var(--bg2); padding: 1px 4px; border-radius: 3px; }

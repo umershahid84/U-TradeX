@@ -59,7 +59,7 @@ export const QuickTrade: React.FC<QuickTradeProps> = ({ symbol, currentPrice, on
           <input type="number" min="0" step="0.01" placeholder="optional" value={sl} onChange={(e) => setSl(e.target.value)} aria-label="Stop loss price" />
         </label>
         <label>
-          ⟲ Trailing stop %
+          ⟲ Trailing %
           <input type="number" min="0" step="0.1" placeholder="optional" value={trail} onChange={(e) => setTrail(e.target.value)} aria-label="Trailing stop percent" />
         </label>
       </div>

@@ -86,6 +86,7 @@ export const IndicatorPanels: React.FC<IndicatorPanelsProps> = ({
       // Create volume chart
       const chart = createChart(volumeContainerRef.current, {
         layout: {
+          attributionLogo: false, // the main chart above carries it
           background: { color: pal.bg },
           textColor: pal.text,
         },
@@ -160,6 +161,7 @@ export const IndicatorPanels: React.FC<IndicatorPanelsProps> = ({
       // Create RSI chart
       const chart = createChart(rsiContainerRef.current, {
         layout: {
+          attributionLogo: false, // the main chart above carries it
           background: { color: pal.bg },
           textColor: pal.text,
         },
@@ -266,6 +268,7 @@ export const IndicatorPanels: React.FC<IndicatorPanelsProps> = ({
       // Create MACD chart
       const chart = createChart(macdContainerRef.current, {
         layout: {
+          attributionLogo: false, // the main chart above carries it
           background: { color: pal.bg },
           textColor: pal.text,
         },

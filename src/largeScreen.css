@@ -4,56 +4,48 @@
  * Imported last so these rules win over the component styles.
  */
 @media (min-width: 1700px) {
-  /* header rows */
-  .navbar { padding: 8px 22px; gap: 8px 22px; }
-  .navbar-brand h1 { font-size: 27px; }
-  .brand-tagline { font-size: 12px; }
-  .search-input { font-size: 15px; width: 240px; padding: 8px 12px; }
-  .selector-label { font-size: 13px; }
-  .timeframe-buttons button, .range-buttons button { font-size: 13px; padding: 6px 11px; }
-
   /* more room for the sidebar */
   .main-content { padding: 10px 16px; gap: 14px; }
   .right-sidebar { width: 440px; flex: 0 0 440px; }
 
   /* price header */
   .chart-header { padding: 10px 18px; }
-  .symbol-info h2 { font-size: 24px; }
-  .current-price { font-size: 28px; }
-  .session-badge { font-size: 12px; padding: 3px 12px; }
-  .session-move { font-size: 13px; }
-  .bid-price .value, .ask-price .value { font-size: 16px; }
-  .bid-price .label, .ask-price .label, .after-hours-toggle, .connection-status { font-size: 13px; }
+  .symbol-info h2 { font-size: calc(24px * var(--fs)); }
+  .current-price { font-size: calc(28px * var(--fs)); }
+  .session-badge { font-size: calc(13px * var(--fs)); padding: 3px 12px; }
+  .session-move { font-size: calc(13.5px * var(--fs)); }
+  .bid-price .value, .ask-price .value { font-size: calc(16px * var(--fs)); }
+  .bid-price .label, .ask-price .label, .after-hours-toggle, .connection-status { font-size: calc(13.5px * var(--fs)); }
 
   /* chart toolbar */
-  .indicator-toggle, .fibonacci-btn { font-size: 13px; padding: 9px 16px; }
+  .indicator-toggle, .fibonacci-btn { font-size: calc(13.5px * var(--fs)); padding: 9px 16px; }
   .tools-menu { width: 350px; }
-  .tools-menu button b { font-size: 13.5px; }
-  .tools-menu button small { font-size: 11.5px; }
-  .panel-header { font-size: 12.5px; padding: 5px 12px; }
+  .tools-menu button b { font-size: calc(14px * var(--fs)); }
+  .tools-menu button small { font-size: calc(12.5px * var(--fs)); }
+  .panel-header { font-size: calc(13px * var(--fs)); padding: 5px 12px; }
 
   /* the strip along the bottom: bigger text and room for more rows */
   .ps-body { max-height: 250px; }
-  .ps-toggle, .ps-tabs, .ps-empty { font-size: 13.5px; }
-  .ps-table { font-size: 13.5px; }
-  .ps-table th { font-size: 12px; padding: 7px 14px; }
+  .ps-toggle, .ps-tabs, .ps-empty { font-size: calc(14px * var(--fs)); }
+  .ps-table { font-size: calc(14px * var(--fs)); }
+  .ps-table th { font-size: calc(13px * var(--fs)); padding: 7px 14px; }
   .ps-table td { padding: 7px 14px; }
-  .ps-link { font-size: 13.5px; }
-  .ps-action { font-size: 12px; padding: 3px 12px; }
-  .ps-daily { font-size: 12.5px; padding: 5px 12px; }
-  .ps-range button { font-size: 12.5px; }
-  .ts-table, .trade-stats { font-size: 13px; }
+  .ps-link { font-size: calc(14px * var(--fs)); }
+  .ps-action { font-size: calc(13px * var(--fs)); padding: 3px 12px; }
+  .ps-daily { font-size: calc(13px * var(--fs)); padding: 5px 12px; }
+  .ps-range button { font-size: calc(13px * var(--fs)); }
+  .ts-table, .trade-stats { font-size: calc(13.5px * var(--fs)); }
 
   /* sidebar */
-  .sidebar-tabs button { font-size: 11.5px; padding: 7px 0; }
-  .sidebar-tabs .tab-icon { font-size: 17px; }
-  .watchlist-header h3 { font-size: 18px; }
-  .watch-symbol { font-size: 15px; }
+  .sidebar-tabs button { font-size: calc(12.5px * var(--fs)); padding: 7px 0; }
+  .sidebar-tabs .tab-icon { font-size: calc(17px * var(--fs)); }
+  .watchlist-header h3 { font-size: calc(18px * var(--fs)); }
+  .watch-symbol { font-size: calc(15px * var(--fs)); }
   .watch-row { padding-top: 11px; padding-bottom: 11px; }
-  .scan-table, .pol-sub, .pol-top, .pol-field input, .options-panel { font-size: 13px; }
-  .pol-note, .scan-note, .ts-note { font-size: 11.5px; }
+  .scan-table, .pol-sub, .pol-top, .pol-field input, .options-panel { font-size: calc(13.5px * var(--fs)); }
+  .pol-note, .scan-note, .ts-note { font-size: calc(12.5px * var(--fs)); }
 
   /* floating panels over the chart */
-  .ap-card, .plan-card { font-size: 13px; width: 320px; }
-  .alpha-dash { width: 240px; font-size: 13px; }
+  .ap-card, .plan-card { font-size: calc(13.5px * var(--fs)); width: 320px; }
+  .alpha-dash { width: 240px; font-size: calc(13.5px * var(--fs)); }
 }

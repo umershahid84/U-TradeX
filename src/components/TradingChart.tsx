@@ -28,6 +28,7 @@ import { AutoChartBadge } from './AutoChartBadge';
 import { ChartLegend, LegendItem } from './ChartLegend';
 import { AlphaManager } from './alphaManager';
 import { AlphaDashboard } from './AlphaDashboard';
+import { THEME_EVENT } from '../utils/uiSettings';
 import { AlphaOptions, DEFAULT_ALPHA, analyzeAlpha } from '../utils/alphaSignals';
 import { ChartStylePopover } from './ChartStylePopover';
 import {
@@ -287,6 +288,12 @@ export const TradingChart: React.FC<TradingChartProps> = ({
   const [showStylePopover, setShowStylePopover] = useState(false);
   const chartStyleRef = useRef(chartStyle);
   chartStyleRef.current = chartStyle;
+  // the chart background follows the app's dark / light setting
+  useEffect(() => {
+    const on = (e: Event) => setChartStyle((s) => ({ ...s, theme: (e as CustomEvent).detail }));
+    window.addEventListener(THEME_EVENT, on);
+    return () => window.removeEventListener(THEME_EVENT, on);
+  }, []);
   // Line, area and bar charts are drawn by this series; the candlestick series underneath is made
   // invisible but kept, since session shading, markers, alerts and scales all hang off it
   const displaySeriesRef = useRef<ISeriesApi<any> | null>(null);
@@ -630,12 +637,12 @@ export const TradingChart: React.FC<TradingChartProps> = ({
     // Create chart
     const chart = createChart(chartContainerRef.current, {
       layout: {
-        background: { color: '#0a0e27' },
-        textColor: '#e0e0e0',
+        background: { color: '#0f131a' },
+        textColor: '#c2cad6',
       },
       grid: {
-        vertLines: { color: '#1a1e3f' },
-        horzLines: { color: '#1a1e3f' },
+        vertLines: { color: '#1a212c' },
+        horzLines: { color: '#1a212c' },
       },
       width: chartContainerRef.current.clientWidth,
       height: chartContainerRef.current.clientHeight,
@@ -644,7 +651,7 @@ export const TradingChart: React.FC<TradingChartProps> = ({
         tickMarkFormatter: etTimeOptions.timeScale.tickMarkFormatter,
         timeVisible: true,
         secondsVisible: false,
-        borderColor: '#2a2e4f',
+        borderColor: '#28313f',
         rightOffset: 10,
         barSpacing: 6,
       },
@@ -660,7 +667,7 @@ export const TradingChart: React.FC<TradingChartProps> = ({
         pinch: true,
       },
       rightPriceScale: {
-        borderColor: '#2a2e4f',
+        borderColor: '#28313f',
       },
       crosshair: {
         mode: 1,
@@ -1934,21 +1941,21 @@ export const TradingChart: React.FC<TradingChartProps> = ({
               className="indicator-toggle"
               onClick={() => setShowIndicatorPanel(!showIndicatorPanel)}
             >
-              {showIndicatorPanel ? '📊 Close Menu' : '📊 Indicators'}
+              {showIndicatorPanel ? 'Close menu' : 'Indicators'}
             </button>
 
             <button
               className={`indicator-toggle alert-toggle ${activeAlertCount ? 'has-alerts' : ''}`}
               onClick={() => setShowAlertsPanel(!showAlertsPanel)}
             >
-              🔔 Alerts{activeAlertCount ? ` (${activeAlertCount})` : ''}
+              Alerts{activeAlertCount ? ` (${activeAlertCount})` : ''}
             </button>
 
             <button
               className="indicator-toggle style-toggle"
               onClick={() => setShowStylePopover(!showStylePopover)}
             >
-              🎨 Style
+              Style
             </button>
 
             <div className="tools-wrap" ref={toolsRef}>
@@ -1959,7 +1966,7 @@ export const TradingChart: React.FC<TradingChartProps> = ({
                 aria-expanded={toolsOpen}
                 title="Trade plan, Auto plan, politicians' trades and Fibonacci"
               >
-                🧰 Tools{toolsActive ? ` · ${toolsActive}` : ''} ▾
+                Tools{toolsActive ? ` · ${toolsActive}` : ''} ▾
               </button>
               {toolsOpen && (
                 <div className="tools-menu" role="menu">

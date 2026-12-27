@@ -131,10 +131,11 @@ export const TradingPanel: React.FC<TradingPanelProps> = ({
         )}
 
         <div className="form-group">
-          <label>🎯 Take profit / 🛑 Stop loss / ⟲ Trailing % (optional, close the position automatically{orderType === 'limit' ? ' once the limit order fills' : ''})</label>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <input type="number" min="0" step="0.01" placeholder="Take profit" value={tp} onChange={(e) => setTp(e.target.value)} />
-            <input type="number" min="0" step="0.01" placeholder="Stop loss" value={sl} onChange={(e) => setSl(e.target.value)} />
+          <label>Exits (optional)</label>
+          <small className="form-hint">Close the position automatically{orderType === 'limit' ? ' once the limit order has filled' : ''}: at a profit, at a loss, or when price pulls back by the trailing %.</small>
+          <div className="exit-inputs">
+            <input type="number" min="0" step="0.01" aria-label="Take profit price" placeholder="Take profit" value={tp} onChange={(e) => setTp(e.target.value)} />
+            <input type="number" min="0" step="0.01" aria-label="Stop loss price" placeholder="Stop loss" value={sl} onChange={(e) => setSl(e.target.value)} />
             <input type="number" min="0" step="0.1" placeholder="Trail %" value={trail} onChange={(e) => setTrail(e.target.value)} />
           </div>
         </div>

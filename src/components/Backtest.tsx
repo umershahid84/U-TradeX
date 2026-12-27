@@ -23,8 +23,8 @@ const Curve: React.FC<{ trades: BtTrade[] }> = ({ trades }) => {
   const d = pts.map((v, i) => `${i ? 'L' : 'M'}${((i / (pts.length - 1)) * W).toFixed(1)},${y(v).toFixed(1)}`).join('');
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="bt-curve" role="img" aria-label="Equity curve">
-      <line x1="0" x2={W} y1={y(0)} y2={y(0)} stroke="#444" strokeDasharray="3 3" />
-      <path d={d} fill="none" stroke={pts[pts.length - 1] >= 0 ? '#26a69a' : '#ef5350'} strokeWidth="1.6" />
+      <line x1="0" x2={W} y1={y(0)} y2={y(0)} stroke="var(--line2)" strokeDasharray="3 3" />
+      <path d={d} fill="none" stroke={pts[pts.length - 1] >= 0 ? 'var(--up)' : 'var(--down)'} strokeWidth="1.6" />
     </svg>
   );
 };
@@ -124,7 +124,7 @@ export const Backtest: React.FC = () => {
           {failed > 0 && <p className="bt-note">{failed} symbols could not be loaded.</p>}
         </>
       )}
-      <p className="bt-note">Replays the signals on about 3 months (~59 trading days) of Yahoo 5-minute candles, regular hours, entries 9:45–15:15 ET, exits at stop, target or the day's close (stop first when one candle touches both). Costs are a flat percent per trade. The settings are not tuned on this data, but it is a short, single-regime sample (with Moomoo-only data it is shorter still: about the last 1000 candles, roughly 12 trading days of 5-minute candles): a good result here is not evidence of an edge, and a past result guarantees nothing. If the control side does about as well as the signal, the signal adds nothing.</p>
+      <p className="bt-note">Replays the signals on about 3 months (~59 trading days) of 5-minute candles from your data source, regular hours, entries 9:45–15:15 ET, exits at stop, target or the day's close (stop first when one candle touches both). Costs are a flat percent per trade. The settings are not tuned on this data, but it is a short, single-regime sample (with Moomoo as the only source it is shorter still: about the last 1000 candles, roughly 12 trading days of 5-minute candles): a good result here is not evidence of an edge, and a past result guarantees nothing. If the control side does about as well as the signal, the signal adds nothing.</p>
     </div>
   );
 };

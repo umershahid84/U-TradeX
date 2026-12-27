@@ -1,197 +1,34 @@
-.navbar {
-  background: #141938;
-  border-bottom: 1px solid #2a2e4f;
-  padding: 12px 20px;
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  flex-wrap: wrap;
-}
+.navbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
 
-.navbar-brand {
-  display: flex;
-  align-items: center;
-  margin-right: auto;
-}
+.navbar-brand { display: flex; align-items: center; gap: 9px; }
+.navbar-brand h1 { margin: 0; font-size: calc(18px * var(--fs)); font-weight: 700; letter-spacing: 0.2px; color: var(--strong); }
+.brand-x { color: var(--warn); }
+.brand-tag { padding: 1px 7px; border: 1px solid var(--line2); border-radius: 10px; font-size: calc(11px * var(--fs)); font-weight: 600; color: var(--muted); cursor: help; }
 
-.brand-logo-container {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
+.symbol-search { display: flex; align-items: center; gap: 8px; width: 170px; height: 34px; padding: 0 10px; background: var(--bg2); border: 1px solid var(--line2); border-radius: 8px; color: var(--muted); }
+.symbol-search:focus-within { border-color: var(--accent); }
+.search-input { flex: 1; min-width: 0; background: none; border: none; outline: none; color: var(--strong); font-size: calc(14px * var(--fs)); font-weight: 600; text-transform: uppercase; }
+.search-input::placeholder { text-transform: none; font-weight: 400; color: var(--faint); }
 
-.brand-text {
-  display: flex;
-  flex-direction: column;
-}
-
-.navbar-brand h1 {
-  color: #26a69a;
-  font-size: 24px;
-  font-weight: 700;
-  margin: 0;
-  letter-spacing: 1px;
-}
-
-.brand-tagline {
-  color: #606080;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.symbol-search {
-  display: flex;
-  gap: 8px;
-}
-
-.search-input {
-  padding: 8px 12px;
-  background: #1a1e3f;
-  border: 1px solid #2a2e4f;
-  border-radius: 4px;
-  color: #e0e0e0;
-  font-size: 14px;
-  width: 200px;
-}
-
-.search-input:focus {
-  outline: none;
-  border-color: #26a69a;
-}
-
-.search-btn {
-  padding: 8px 16px;
-  background: #26a69a;
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 16px;
-  transition: background 0.2s;
-}
-
-.search-btn:hover {
-  background: #2cb8a9;
-}
-
-.timeframe-selector,
-.range-selector {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.selector-label {
-  color: #a0a0a0;
-  font-size: 12px;
-  font-weight: 500;
-  text-transform: uppercase;
-}
-
-.timeframe-buttons,
-.range-buttons {
-  display: flex;
-  gap: 4px;
-  background: #1a1e3f;
-  padding: 4px;
-  border-radius: 4px;
-}
-
-.timeframe-buttons button,
-.range-buttons button {
-  padding: 6px 10px;
-  background: transparent;
-  border: none;
-  border-radius: 3px;
-  color: #a0a0a0;
-  font-size: 11px;
-  cursor: pointer;
-  transition: all 0.2s;
-  font-weight: 500;
-}
-
-.timeframe-buttons button:hover,
-.range-buttons button:hover {
-  background: #2a2e4f;
-  color: #e0e0e0;
-}
-
-.timeframe-buttons button.active,
-.range-buttons button.active {
-  background: #26a69a;
-  color: white;
-}
-
-@media (max-width: 1200px) {
-  .navbar {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .navbar-brand {
-    margin-right: 0;
-  }
-
-  .timeframe-selector,
-  .range-selector {
-    flex-wrap: wrap;
-  }
-}
+.nav-times { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.seg { display: flex; gap: 2px; padding: 3px; height: 34px; background: var(--raised); border-radius: 8px; }
+.seg button, .seg select { min-width: 34px; padding: 0 8px; background: transparent; border: none; border-radius: 6px; color: var(--text2); font-size: calc(13px * var(--fs)); font-weight: 600; cursor: pointer; }
+.seg button:hover, .seg select:hover { color: var(--strong); background: var(--line); }
+.seg .active { background: var(--accent-bg) !important; color: #fff !important; }
+.seg select { width: 72px; }
+.seg select.active { width: auto; }
+.seg option, .nav-range option { background: var(--panel); color: var(--text); }
+.nav-range { display: flex; align-items: center; gap: 6px; font-size: calc(12px * var(--fs)); color: var(--muted); }
+.nav-range select { height: 34px; padding: 0 6px; background: var(--raised); border: 1px solid transparent; border-radius: 8px; color: var(--text); font-size: calc(13px * var(--fs)); font-weight: 600; cursor: pointer; }
+.nav-range select:hover { border-color: var(--line2); }
 
 @media (max-width: 900px) {
-  .navbar {
-    padding: 10px 12px;
-    gap: 10px;
-  }
-
-  .navbar-brand h1 { font-size: 20px; }
-  .brand-tagline { display: none; }
-
-  .symbol-search { width: 100%; }
-  .search-input { flex: 1; width: auto; min-width: 0; font-size: 16px; }
-
-  .timeframe-selector,
-  .range-selector {
-    flex-wrap: nowrap;
-    width: 100%;
-  }
-
-  .selector-label { flex-shrink: 0; }
-
-  /* one swipeable row instead of wrapping into many lines */
-  .timeframe-buttons,
-  .range-buttons {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    min-width: 0;
-  }
-
-  .timeframe-buttons::-webkit-scrollbar,
-  .range-buttons::-webkit-scrollbar { display: none; }
-
-  .timeframe-buttons button,
-  .range-buttons button {
-    flex-shrink: 0;
-    padding: 8px 12px;
-    font-size: 12px;
-  }
-}
-
-/* Range buttons and the portfolio summary share one row */
-.navbar-range-row { display: flex; align-items: center; gap: 16px; flex: 1 1 auto; min-width: 0; }
-.navbar-range-row .range-selector { flex: 0 1 auto; min-width: 0; }
-
-@media (max-width: 900px) {
-  .navbar-range-row { flex-direction: column; align-items: stretch; width: 100%; gap: 8px; }
-  .navbar-range-row .range-selector { width: 100%; }
-}
-
-.brand-x { color: #FFB300; }
-
-/* Desktop: tighter rows */
-@media (min-width: 901px) {
-  .navbar { padding: 6px 16px; gap: 6px 16px; }
-  .search-input { padding: 6px 10px; font-size: 13px; }
-  .timeframe-buttons button, .range-buttons button { padding: 4px 9px; }
+  .navbar { padding: 8px 10px; gap: 8px; }
+  .symbol-search { flex: 1; min-width: 120px; height: 40px; }
+  .search-input { font-size: 16px; }
+  .nav-times { width: 100%; justify-content: space-between; gap: 8px; }
+  .seg { flex: 1; min-width: 0; height: 40px; overflow-x: auto; scrollbar-width: none; }
+  .seg button, .seg select { flex: 1 0 auto; min-width: 36px; }
+  .nav-range { font-size: 0; gap: 0; }
+  .nav-range select { height: 40px; }
 }

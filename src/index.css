@@ -10,8 +10,8 @@ body {
     sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  background-color: #0a0e27;
-  color: #e0e0e0;
+  background-color: var(--bg);
+  color: var(--text);
   overflow: hidden;
 }
 

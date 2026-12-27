@@ -1,5 +1,5 @@
 .portfolio {
-  background: #141938;
+  background: var(--panel);
   border-radius: 8px;
   padding: 20px;
 }
@@ -12,24 +12,24 @@
 }
 
 .portfolio-header h3 {
-  color: #e0e0e0;
-  font-size: 18px;
+  color: var(--text);
+  font-size: calc(18px * var(--fs));
   font-weight: 600;
 }
 
 .reset-btn {
   padding: 6px 12px;
-  background: #ef5350;
+  background: var(--down-bg);
   border: none;
   border-radius: 4px;
   color: white;
-  font-size: 12px;
+  font-size: calc(13px * var(--fs));
   cursor: pointer;
   transition: background 0.2s;
 }
 
 .reset-btn:hover {
-  background: #f26663;
+  background: var(--down-bg);
 }
 
 .account-summary {
@@ -40,30 +40,30 @@
 }
 
 .summary-card {
-  background: #1a1e3f;
+  background: var(--raised);
   border-radius: 6px;
   padding: 12px;
 }
 
 .card-label {
-  color: #a0a0a0;
-  font-size: 11px;
+  color: var(--muted);
+  font-size: calc(12px * var(--fs));
   text-transform: uppercase;
   margin-bottom: 6px;
 }
 
 .card-value {
-  color: #e0e0e0;
-  font-size: 18px;
+  color: var(--text);
+  font-size: calc(18px * var(--fs));
   font-weight: 600;
 }
 
 .card-value.positive {
-  color: #26a69a;
+  color: var(--up);
 }
 
 .card-value.negative {
-  color: #ef5350;
+  color: var(--down);
 }
 
 .positions-section,
@@ -75,15 +75,15 @@
 .positions-section h4,
 .orders-section h4,
 .options-section h4 {
-  color: #e0e0e0;
-  font-size: 14px;
+  color: var(--text);
+  font-size: calc(14px * var(--fs));
   font-weight: 600;
   margin-bottom: 12px;
 }
 
 .empty-state {
-  color: #606080;
-  font-size: 13px;
+  color: var(--faint);
+  font-size: calc(13.5px * var(--fs));
   text-align: center;
   padding: 20px;
 }
@@ -95,7 +95,7 @@
 }
 
 .position-card {
-  background: #1a1e3f;
+  background: var(--raised);
   border-radius: 6px;
   padding: 12px;
 }
@@ -108,14 +108,14 @@
 }
 
 .position-symbol {
-  color: #e0e0e0;
+  color: var(--text);
   font-weight: 600;
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
 }
 
 .position-qty {
-  color: #a0a0a0;
-  font-size: 12px;
+  color: var(--muted);
+  font-size: calc(13px * var(--fs));
 }
 
 .position-details {
@@ -127,20 +127,20 @@
 .detail-row {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
-  color: #a0a0a0;
+  font-size: calc(13px * var(--fs));
+  color: var(--muted);
 }
 
 .detail-row span:last-child {
-  color: #e0e0e0;
+  color: var(--text);
 }
 
 .detail-row .positive {
-  color: #26a69a;
+  color: var(--up);
 }
 
 .detail-row .negative {
-  color: #ef5350;
+  color: var(--down);
 }
 
 .orders-list {
@@ -150,7 +150,7 @@
 }
 
 .order-item {
-  background: #1a1e3f;
+  background: var(--raised);
   border-radius: 4px;
   padding: 8px 12px;
   display: flex;
@@ -162,54 +162,54 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: calc(13px * var(--fs));
 }
 
 .order-side {
   padding: 2px 6px;
   border-radius: 3px;
   font-weight: 600;
-  font-size: 10px;
+  font-size: calc(11px * var(--fs));
 }
 
 .order-side.buy {
   background: rgba(38, 166, 154, 0.2);
-  color: #26a69a;
+  color: var(--up);
 }
 
 .order-side.sell {
   background: rgba(239, 83, 80, 0.2);
-  color: #ef5350;
+  color: var(--down);
 }
 
 .order-symbol {
-  color: #e0e0e0;
+  color: var(--text);
   font-weight: 600;
 }
 
 .order-qty {
-  color: #a0a0a0;
+  color: var(--muted);
 }
 
 .order-status {
-  font-size: 11px;
+  font-size: calc(12px * var(--fs));
   padding: 2px 6px;
   border-radius: 3px;
 }
 
 .order-status.pending {
   background: rgba(255, 193, 7, 0.2);
-  color: #ffc107;
+  color: var(--warn);
 }
 
 .order-status.filled {
   background: rgba(38, 166, 154, 0.2);
-  color: #26a69a;
+  color: var(--up);
 }
 
 .order-status.cancelled {
   background: rgba(239, 83, 80, 0.2);
-  color: #ef5350;
+  color: var(--down);
 }
 
 .options-list {
@@ -219,7 +219,7 @@
 }
 
 .option-item {
-  background: #1a1e3f;
+  background: var(--raised);
   border-radius: 4px;
   padding: 8px 12px;
   display: flex;
@@ -231,35 +231,35 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
-  color: #a0a0a0;
+  font-size: calc(13px * var(--fs));
+  color: var(--muted);
 }
 
 .option-type {
   padding: 2px 6px;
   border-radius: 3px;
   font-weight: 600;
-  font-size: 10px;
+  font-size: calc(11px * var(--fs));
 }
 
 .option-type.call {
   background: rgba(38, 166, 154, 0.2);
-  color: #26a69a;
+  color: var(--up);
 }
 
 .option-type.put {
   background: rgba(239, 83, 80, 0.2);
-  color: #ef5350;
+  color: var(--down);
 }
 
 .option-value {
-  color: #e0e0e0;
-  font-size: 12px;
+  color: var(--text);
+  font-size: calc(13px * var(--fs));
   font-weight: 500;
 }
 
 .option-item { gap: 8px; flex-wrap: wrap; }
 .option-value { text-align: right; }
-.option-pnl { font-size: 11px; color: #9a9ec0; margin-top: 2px; }
-.option-pnl .gain { color: #26a69a; font-weight: 600; }
-.option-pnl .loss { color: #ef5350; font-weight: 600; }
+.option-pnl { font-size: calc(12px * var(--fs)); color: var(--muted); margin-top: 2px; }
+.option-pnl .gain { color: var(--up); font-weight: 600; }
+.option-pnl .loss { color: var(--down); font-weight: 600; }

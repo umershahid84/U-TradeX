@@ -24,6 +24,7 @@ import { Backtest } from './components/Backtest';
 import { Gatekeeper } from './components/Gatekeeper';
 import { AirGapDashboard } from './components/AirGapDashboard';
 import { Workspace } from './components/Workspace';
+import { Icon } from './components/Icon';
 import { TickerLogo } from './components/TickerLogo';
 import { FullName } from './components/FullName';
 import { LayoutMenu } from './components/LayoutMenu';
@@ -55,9 +56,9 @@ const marketData = RealMarketDataService.getInstance();
 export type WsPreset = 'standard' | 'chart' | 'wide';
 const WS_ROWS = 24;
 const WS_DEFAULTS: Record<WsPreset, Rects> = {
-  standard: { chart: { x: 0, y: 0, w: 9, h: 17 }, positions: { x: 0, y: 17, w: 9, h: 7 }, sidebar: { x: 9, y: 0, w: 3, h: 19 }, trade: { x: 9, y: 19, w: 3, h: 5 } },
-  chart: { chart: { x: 0, y: 0, w: 10, h: 18 }, positions: { x: 0, y: 18, w: 10, h: 6 }, sidebar: { x: 10, y: 0, w: 2, h: 19 }, trade: { x: 10, y: 19, w: 2, h: 5 } },
-  wide: { chart: { x: 0, y: 0, w: 7, h: 17 }, positions: { x: 0, y: 17, w: 7, h: 7 }, sidebar: { x: 7, y: 0, w: 5, h: 19 }, trade: { x: 7, y: 19, w: 5, h: 5 } },
+  standard: { chart: { x: 0, y: 0, w: 9, h: 17 }, positions: { x: 0, y: 17, w: 9, h: 7 }, sidebar: { x: 9, y: 0, w: 3, h: 18 }, trade: { x: 9, y: 18, w: 3, h: 6 } },
+  chart: { chart: { x: 0, y: 0, w: 10, h: 18 }, positions: { x: 0, y: 18, w: 10, h: 6 }, sidebar: { x: 10, y: 0, w: 2, h: 18 }, trade: { x: 10, y: 18, w: 2, h: 6 } },
+  wide: { chart: { x: 0, y: 0, w: 7, h: 17 }, positions: { x: 0, y: 17, w: 7, h: 7 }, sidebar: { x: 7, y: 0, w: 5, h: 18 }, trade: { x: 7, y: 18, w: 5, h: 6 } },
 };
 
 const readWatchlistSymbols = (): string[] => {
@@ -76,14 +77,15 @@ const fmtMove = (change: number | null, pct: number | null) =>
 const SessionMoves = ({ quote }: { quote: QuoteDetails | null }) => {
   if (!quote) return null;
   const rows: { key: string; label: string; icon: string; price: number | null; change: number | null; pct: number | null; color: string }[] = [
-    { key: 'reg', label: quote.marketState === 'REGULAR' ? 'Market' : 'At close', icon: '', price: quote.regularPrice, change: quote.regularChange, pct: quote.regularChangePercent, color: SESSION_COLOR.regular },
+    { key: 'reg', label: 'At close', icon: '', price: quote.regularPrice, change: quote.regularChange, pct: quote.regularChangePercent, color: SESSION_COLOR.regular },
     { key: 'pre', label: 'Pre-market', icon: '☀', price: quote.preMarketPrice, change: quote.preMarketChange, pct: quote.preMarketChangePercent, color: SESSION_COLOR.pre },
     { key: 'post', label: 'After hours', icon: '🌙', price: quote.postMarketPrice, change: quote.postMarketChange, pct: quote.postMarketChangePercent, color: SESSION_COLOR.post },
     { key: 'night', label: 'Overnight', icon: '🌌', price: quote.overnightPrice ?? null, change: quote.overnightChange ?? null, pct: quote.overnightChangePercent ?? null, color: SESSION_COLOR.overnight },
   ];
   // Pre-market belongs to the day ahead, after-hours to the day just finished: show only the live one
   const visible = rows.filter((r) => {
-    if (r.price == null) return false;
+    // while the market is open the price and its change are already shown large
+    if (r.price == null || quote.marketState === 'REGULAR') return false;
     if (r.key === 'pre') return quote.marketState === 'PRE';
     if (r.key === 'post') return quote.marketState !== 'REGULAR' && quote.marketState !== 'PRE';
     if (r.key === 'night') return quote.marketState === 'OVERNIGHT';
@@ -963,7 +965,12 @@ function App() {
                   </div>
                 </div>
                 <div className="price-display">
-                  <span className="current-price">${currentPrice.toFixed(2)}</span>
+                  <span className="current-price">{currentPrice > 0 ? `$${currentPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—'}</span>
+                  {!!quoteDetails?.previousClose && currentPrice > 0 && (() => {
+                    // the day's move, against the previous close
+                    const chg = currentPrice - quoteDetails.previousClose;
+                    return <span className={`day-change ${chg >= 0 ? 'up' : 'down'}`} title={`Previous close $${quoteDetails.previousClose.toFixed(2)}`}>{fmtMove(chg, (chg / quoteDetails.previousClose) * 100)}</span>;
+                  })()}
                 </div>
                 <span className="session-badge" style={{ color: SESSION_COLOR[session], borderColor: SESSION_COLOR[session] }}>
                   <i style={{ background: SESSION_COLOR[session] }} />
@@ -1011,7 +1018,7 @@ function App() {
                       checked={includeAfterHours}
                       onChange={(e) => setIncludeAfterHours(e.target.checked)}
                     />
-                    <span>After Hours</span>
+                    <span>Extended hours</span>
                   </label>
                 </div>
                 <div className={`connection-status ${connectionStatus}`}>
@@ -1112,7 +1119,7 @@ function App() {
           <FearGreedChip market={marketFearGreed} onClick={openSentiment} />
           <PortfolioBar account={account} available={available} onReset={resetAccount} />
           <SchwabButton />
-          {!isMobile && <LayoutMenu preset={wsPreset} onPreset={setWsPreset} locked={wsLocked} onLock={setWsLocked} onReset={() => setWsReset((n) => n + 1)} />}
+          {<LayoutMenu showLayout={!isMobile} preset={wsPreset} onPreset={setWsPreset} locked={wsLocked} onLock={setWsLocked} onReset={() => setWsReset((n) => n + 1)} />}
         </div>
       </Navbar>
 
@@ -1126,7 +1133,7 @@ function App() {
               { id: 'chart', title: 'Chart', min: { w: 4, h: 8 }, fixed: true, node: chartAreaNode },
               { id: 'positions', title: 'Positions · Orders · Stats', min: { w: 3, h: 2 }, collapsedH: stripOpen ? undefined : 2, openMinH: 6, node: stripNode },
               { id: 'sidebar', title: TAB_META.find((t) => t.id === tab)?.label ?? 'Panel', min: { w: 2, h: 6 }, node: sidebarNode },
-              { id: 'trade', title: 'Quick trade', min: { w: 2, h: 3 }, node: <QuickTrade key={symbol} symbol={symbol} currentPrice={currentPrice} onPlaceOrder={placeOrderWithLevels} /> },
+              { id: 'trade', title: 'Quick trade', min: { w: 2, h: 3 }, openMinH: 6, node: <QuickTrade key={symbol} symbol={symbol} currentPrice={currentPrice} onPlaceOrder={placeOrderWithLevels} /> },
             ]}
             defaults={WS_DEFAULTS[wsPreset]}
             rows={WS_ROWS}
@@ -1181,11 +1188,11 @@ function App() {
       {isMobile && (
         <nav className="mobile-nav" aria-label="Sections">
           <button type="button" className={mobileView === 'chart' ? 'active' : ''} onClick={() => setMobileView('chart')}>
-            <span className="tab-icon">📈</span>Chart
+            <span className="tab-icon"><Icon name="chart" size={20} /></span>Chart
           </button>
           {TAB_META.map((t) => (
             <button key={t.id} type="button" className={mobileView === t.id ? 'active' : ''} onClick={() => setMobileView(t.id)}>
-              <span className="tab-icon">{t.icon}</span>{t.label}
+              <span className="tab-icon"><Icon name={t.id} size={20} /></span>{t.label}
             </button>
           ))}
         </nav>

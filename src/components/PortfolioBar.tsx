@@ -45,13 +45,13 @@ export const PortfolioBar: React.FC<PortfolioBarProps> = ({ account, available, 
         onClick={() => setOpen(!open)}
         aria-expanded={open}
       >
-        <span className="pb-label">Portfolio</span>
+        <span className="pb-label">Account</span>
         <span className="pb-value">{money(account.totalValue)}</span>
         <span className={`pb-pnl ${up ? 'up' : 'down'}`}>
           {up ? '+' : '-'}{money(Math.abs(account.pnl))} ({account.pnlPercent >= 0 ? '+' : ''}{account.pnlPercent.toFixed(2)}%)
         </span>
         {holdings > 0 && <span className="pb-count" title="Open positions and options">{holdings}</span>}
-        <span className="pb-caret">{open ? '▲' : '▼'}</span>
+        <span className="pb-caret">{open ? '▴' : '▾'}</span>
       </button>
 
       {open && (

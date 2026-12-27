@@ -9,6 +9,6 @@
 .pt-bottom_left { bottom: 34px; left: 14px; align-items: flex-start; }
 .pt-bottom_center { bottom: 34px; left: 50%; transform: translateX(-50%); align-items: center; }
 .pt-bottom_right { bottom: 34px; right: 78px; align-items: flex-end; }
-.pt-table { display: inline-grid; border: 1px solid rgba(120, 123, 134, 0.5); border-radius: 3px; overflow: hidden; background: rgba(13, 17, 23, 0.85); }
-.pt-cell { padding: 2px 6px; color: #d1d4dc; white-space: nowrap; line-height: 1.25; border: 0 solid rgba(120, 123, 134, 0.25); outline: 1px solid rgba(120, 123, 134, 0.25); outline-offset: -1px; }
+.pt-table { display: inline-grid; border: 1px solid rgba(120, 123, 134, 0.5); border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--panel) 90%, transparent); }
+.pt-cell { padding: 2px 6px; color: var(--text); white-space: nowrap; line-height: 1.25; border: 0 solid rgba(120, 123, 134, 0.25); outline: 1px solid rgba(120, 123, 134, 0.25); outline-offset: -1px; }
 @media (max-width: 900px) { .pt-spot { max-width: 96%; } .pt-top_right, .pt-middle_right, .pt-bottom_right { right: 10px; } }

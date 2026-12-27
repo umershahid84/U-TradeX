@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { WsPreset } from '../App';
+import { Icon } from './Icon';
+import { TEXT_SIZES, UiSettings, loadUi, saveUi } from '../utils/uiSettings';
 import './Workspace.css';
 
 interface Props {
@@ -8,6 +10,8 @@ interface Props {
   locked: boolean;
   onLock: (v: boolean) => void;
   onReset: () => void;
+  /** Phones have a fixed layout: only the theme and text size are offered */
+  showLayout?: boolean;
 }
 
 const PRESETS: { id: WsPreset; label: string; hint: string }[] = [
@@ -17,8 +21,10 @@ const PRESETS: { id: WsPreset; label: string; hint: string }[] = [
 ];
 
 /** Top-bar menu for the draggable layout: pick an arrangement, lock it, or put it back to the default */
-export const LayoutMenu: React.FC<Props> = ({ preset, onPreset, locked, onLock, onReset }) => {
+export const LayoutMenu: React.FC<Props> = ({ preset, onPreset, locked, onLock, onReset, showLayout = true }) => {
   const [open, setOpen] = useState(false);
+  const [ui, setUiState] = useState<UiSettings>(loadUi);
+  const setUi = (s: UiSettings) => { setUiState(s); saveUi(s); };
   const ref = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!open) return;
@@ -34,11 +40,20 @@ export const LayoutMenu: React.FC<Props> = ({ preset, onPreset, locked, onLock, 
 
   return (
     <div className="ws-menu-wrap" ref={ref}>
-      <button type="button" className="ws-menu-btn" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} title="Arrange the screen">
-        ▦ Layout {locked ? '🔒' : ''}
+      <button type="button" className="ws-menu-btn" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} title="Theme, text size and arrangement">
+        <Icon name="layout" size={16} /> Display {locked ? '🔒' : ''}
       </button>
       {open && (
         <div className="ws-menu" role="menu">
+          <h5>Theme</h5>
+          <div className="ws-seg">
+            {(['dark', 'light'] as const).map((t) => <button key={t} type="button" role="menuitemradio" aria-checked={ui.theme === t} className={ui.theme === t ? 'on' : ''} onClick={() => setUi({ ...ui, theme: t })}>{t === 'dark' ? 'Dark' : 'Light'}</button>)}
+          </div>
+          <h5>Text size</h5>
+          <div className="ws-seg">
+            {TEXT_SIZES.map((t) => <button key={t.id} type="button" role="menuitemradio" aria-checked={ui.text === t.id} className={ui.text === t.id ? 'on' : ''} onClick={() => setUi({ ...ui, text: t.id })}>{t.label}</button>)}
+          </div>
+          {showLayout && <>
           <h5>Arrangement</h5>
           {PRESETS.map((p) => (
             <button key={p.id} type="button" role="menuitem" className={preset === p.id ? 'on' : ''} onClick={() => { onPreset(p.id); setOpen(false); }}>
@@ -55,6 +70,7 @@ export const LayoutMenu: React.FC<Props> = ({ preset, onPreset, locked, onLock, 
             ↺ Reset this arrangement
             <small>Back to its default positions and sizes</small>
           </button>
+          </>}
         </div>
       )}
     </div>

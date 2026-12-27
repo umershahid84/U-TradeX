@@ -1,42 +1,42 @@
-.politicians { background: #141938; border: 1px solid #2a2e4f; border-radius: 8px; padding: 12px; }
+.politicians { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
 .pol-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-.pol-head h3 { margin: 0; font-size: 15px; color: #e0e0e0; }
-.pol-refresh { background: #1a1e3f; border: 1px solid #2a2e4f; color: #c0c4e0; border-radius: 4px; padding: 2px 9px; cursor: pointer; font-size: 14px; }
+.pol-head h3 { margin: 0; font-size: calc(15px * var(--fs)); color: var(--text); }
+.pol-refresh { background: var(--raised); border: 1px solid var(--line); color: var(--text2); border-radius: 4px; padding: 2px 9px; cursor: pointer; font-size: calc(14px * var(--fs)); }
 .pol-refresh:disabled { opacity: .5; }
 .pol-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 6px; }
 .pol-filters { display: grid; grid-template-columns: repeat(3, 1fr) 6px repeat(3, 1fr); gap: 4px; margin-bottom: 8px; }
-.pol-tabs button, .pol-filters button { padding: 5px 2px; background: #1a1e3f; border: 1px solid #2a2e4f; border-radius: 4px; color: #8a8fb5; font-size: 11px; font-weight: 600; cursor: pointer; }
-.pol-tabs button.active, .pol-filters button.active { background: #2962ff; border-color: #2962ff; color: #fff; }
-.pol-sweep { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 11px; color: #8a8fb5; }
-.pol-sweep button { padding: 4px 8px; background: #1a1e3f; border: 1px solid #3a3e6f; border-radius: 4px; color: #c0c4e0; font-size: 11px; cursor: pointer; }
-.pol-error { padding: 6px 8px; margin-bottom: 6px; font-size: 12px; color: #ef9a9a; background: rgba(239,83,80,.1); border-radius: 6px; line-height: 1.4; }
-.pol-warn { padding: 6px 8px; margin-bottom: 6px; font-size: 11px; color: #ffca28; background: rgba(255,202,40,.08); border-radius: 6px; }
-.pol-source, .pol-summary { font-size: 11px; color: #8a8fb5; margin-bottom: 4px; }
-.pol-summary b.up { color: #26a69a; } .pol-summary b.down { color: #ef5350; }
-.pol-empty { padding: 14px 4px; font-size: 12px; color: #8a8fb5; }
+.pol-tabs button, .pol-filters button { padding: 5px 2px; background: var(--raised); border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font-size: calc(12px * var(--fs)); font-weight: 600; cursor: pointer; }
+.pol-tabs button.active, .pol-filters button.active { background: var(--accent-bg); border-color: var(--accent); color: #fff; }
+.pol-sweep { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; font-size: calc(12px * var(--fs)); color: var(--muted); }
+.pol-sweep button { padding: 4px 8px; background: var(--raised); border: 1px solid var(--line2); border-radius: 4px; color: var(--text2); font-size: calc(12px * var(--fs)); cursor: pointer; }
+.pol-error { padding: 6px 8px; margin-bottom: 6px; font-size: calc(13px * var(--fs)); color: var(--down); background: rgba(239,83,80,.1); border-radius: 6px; line-height: 1.4; }
+.pol-warn { padding: 6px 8px; margin-bottom: 6px; font-size: calc(12px * var(--fs)); color: var(--warn); background: rgba(255,202,40,.08); border-radius: 6px; }
+.pol-source, .pol-summary { font-size: calc(12px * var(--fs)); color: var(--muted); margin-bottom: 4px; }
+.pol-summary b.up { color: var(--up); } .pol-summary b.down { color: var(--down); }
+.pol-empty { padding: 14px 4px; font-size: calc(13px * var(--fs)); color: var(--muted); }
 .pol-list { display: flex; flex-direction: column; margin-top: 6px; }
-.pol-row { padding: 7px 4px; border-top: 1px solid #1a1e3f; }
-.pol-row:hover { background: #1a1e3f; }
-.pol-top { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #e0e0e0; }
+.pol-row { padding: 7px 4px; border-top: 1px solid var(--raised); }
+.pol-row:hover { background: var(--raised); }
+.pol-top { display: flex; align-items: center; gap: 6px; font-size: calc(13px * var(--fs)); color: var(--text); }
 .pol-top b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; font-weight: 600; }
-.pol-type { padding: 1px 6px; border-radius: 3px; font-size: 10px; font-weight: 700; background: #2a2e4f; color: #c0c4e0; }
-.pol-type.buy { background: rgba(38,166,154,.2); color: #26a69a; } .pol-type.sell { background: rgba(239,83,80,.2); color: #ef5350; }
-.pol-party { font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 3px; }
-.pol-party.rep { color: #ef5350; background: rgba(239,83,80,.12); } .pol-party.dem { color: #4C9AFF; background: rgba(76,154,255,.12); } .pol-party.ind { color: #c0c4e0; background: #2a2e4f; }
-.pol-sub { margin-top: 2px; font-size: 11px; color: #8a8fb5; line-height: 1.35; }
-.pol-sub b { color: #c0c4e0; }
-.pol-note { margin-top: 10px; font-size: 10.5px; color: #6a6e90; line-height: 1.4; }
+.pol-type { padding: 1px 6px; border-radius: 3px; font-size: calc(11px * var(--fs)); font-weight: 700; background: var(--line); color: var(--text2); }
+.pol-type.buy { background: rgba(38,166,154,.2); color: var(--up); } .pol-type.sell { background: rgba(239,83,80,.2); color: var(--down); }
+.pol-party { font-size: calc(11px * var(--fs)); font-weight: 700; padding: 1px 5px; border-radius: 3px; }
+.pol-party.rep { color: var(--down); background: rgba(239,83,80,.12); } .pol-party.dem { color: var(--accent); background: rgba(76,154,255,.12); } .pol-party.ind { color: var(--text2); background: var(--line); }
+.pol-sub { margin-top: 2px; font-size: calc(12px * var(--fs)); color: var(--muted); line-height: 1.35; }
+.pol-sub b { color: var(--text2); }
+.pol-note { margin-top: 10px; font-size: calc(11.5px * var(--fs)); color: var(--faint); line-height: 1.4; }
 .pol-search { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; position: relative; }
 .pol-field { position: relative; display: flex; align-items: center; gap: 4px; }
-.pol-field label { width: 62px; flex: 0 0 62px; font-size: 10px; text-transform: uppercase; letter-spacing: .4px; color: #8a8fb5; }
-.pol-field input { flex: 1; min-width: 0; padding: 6px 8px; background: #1a1e3f; border: 1px solid #2a2e4f; border-radius: 4px; color: #e0e0e0; font-size: 12px; }
-.pol-field input:focus { outline: none; border-color: #2962ff; }
-.pol-x, .pol-chart { background: none; border: none; color: #8a8fb5; cursor: pointer; font-size: 12px; padding: 2px 4px; }
-.pol-chart { font-size: 10px; border: 1px solid #3a3e6f; border-radius: 3px; color: #c0c4e0; }
-.pol-hint { font-size: 11px; color: #8a8fb5; padding-left: 66px; }
-.pol-suggest { position: absolute; z-index: 20; left: 66px; right: 0; top: 100%; margin: 2px 0 0; padding: 2px; list-style: none; background: #1a1e3f; border: 1px solid #3a3e6f; border-radius: 6px; box-shadow: 0 8px 20px rgba(0,0,0,.5); max-height: 260px; overflow-y: auto; }
-.pol-suggest li { display: flex; align-items: center; gap: 6px; padding: 6px 8px; font-size: 12px; color: #e0e0e0; cursor: pointer; border-radius: 4px; }
-.pol-suggest li:hover { background: #2a2e4f; }
+.pol-field label { width: 62px; flex: 0 0 62px; font-size: calc(11px * var(--fs)); text-transform: uppercase; letter-spacing: .4px; color: var(--muted); }
+.pol-field input { flex: 1; min-width: 0; padding: 6px 8px; background: var(--raised); border: 1px solid var(--line); border-radius: 4px; color: var(--text); font-size: calc(13px * var(--fs)); }
+.pol-field input:focus { outline: none; border-color: var(--accent); }
+.pol-x, .pol-chart { background: none; border: none; color: var(--muted); cursor: pointer; font-size: calc(13px * var(--fs)); padding: 2px 4px; }
+.pol-chart { font-size: calc(11px * var(--fs)); border: 1px solid var(--line2); border-radius: 3px; color: var(--text2); }
+.pol-hint { font-size: calc(12px * var(--fs)); color: var(--muted); padding-left: 66px; }
+.pol-suggest { position: absolute; z-index: 20; left: 66px; right: 0; top: 100%; margin: 2px 0 0; padding: 2px; list-style: none; background: var(--raised); border: 1px solid var(--line2); border-radius: 6px; box-shadow: 0 8px 20px rgba(0,0,0,.5); max-height: 260px; overflow-y: auto; }
+.pol-suggest li { display: flex; align-items: center; gap: 6px; padding: 6px 8px; font-size: calc(13px * var(--fs)); color: var(--text); cursor: pointer; border-radius: 4px; }
+.pol-suggest li:hover { background: var(--line); }
 .pol-suggest li b { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pol-suggest li small { color: #8a8fb5; font-size: 10px; }
-@media (max-width: 900px) { .pol-field input { font-size: 16px; } }
+.pol-suggest li small { color: var(--muted); font-size: calc(11px * var(--fs)); }
+@media (max-width: 900px) { .pol-field input { font-size: calc(16px * var(--fs)); } }

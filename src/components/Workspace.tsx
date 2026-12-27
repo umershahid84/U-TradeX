@@ -133,7 +133,6 @@ export const Workspace: React.FC<Props> = ({ storageKey, panels, defaults, rows,
             {moving && <div className="ws-ghost" style={{ left: r.x * cellW, top: r.y * rowH, width: r.w * cellW, height: r.h * rowH }} />}
             <div className={`ws-cell ${moving ? 'moving' : ''}`} style={style} data-panel={id}>
               <div className="ws-inner">
-                {!locked && panel.fixed && <div className="ws-grip ws-grip-fixed" title="This panel stays in place: resize it from the bottom-right corner">{panel.title}</div>}
                 {!locked && !panel.fixed && (
                   <div className="ws-grip" title="Drag to move this panel" onPointerDown={start(id, 'move')} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
                     ⠿ {panel.title}

@@ -1,72 +1,76 @@
-.positions-strip { flex: 0 0 auto; background: #141938; border: 1px solid #2a2e4f; border-radius: 8px; overflow: hidden; }
+.positions-strip { flex: 0 0 auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .ps-bar { display: flex; }
 .ps-toggle {
   flex: 1; display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: transparent; border: none;
-  color: #c0c4e0; font-size: 12px; cursor: pointer; text-align: left;
+  color: var(--text2); font-size: calc(13px * var(--fs)); cursor: pointer; text-align: left;
 }
-.ps-toggle:hover { background: #1a1e3f; }
-.ps-caret { color: #8a8fb5; width: 10px; }
-.ps-summary b { color: #e0e0e0; margin: 0 2px; }
-.ps-summary i { margin: 0 8px; color: #4a4e70; font-style: normal; }
+.ps-toggle:hover { background: var(--raised); }
+.ps-caret { color: var(--muted); width: 10px; }
+.ps-summary b { color: var(--text); margin: 0 2px; }
+.ps-summary i { margin: 0 8px; color: var(--line2); font-style: normal; }
 .ps-summary em { font-style: normal; font-weight: 600; }
-.ps-summary em.pending { color: #ffca28; }
-.up { color: #26a69a; } .down { color: #ef5350; }
+.ps-summary em.pending { color: var(--warn); }
+.up { color: var(--up); } .down { color: var(--down); }
 
 .ps-tabs { display: flex; gap: 16px; }
-.ps-tabs span { cursor: pointer; color: #8a8fb5; font-weight: 600; padding-bottom: 2px; border-bottom: 2px solid transparent; }
-.ps-tabs span.active { color: #e0e0e0; border-bottom-color: #2962ff; }
-.ps-tabs span b { color: #c0c4e0; margin-left: 2px; }
+.ps-tabs span { cursor: pointer; color: var(--muted); font-weight: 600; padding-bottom: 2px; border-bottom: 2px solid transparent; }
+.ps-tabs span.active { color: var(--text); border-bottom-color: var(--accent); }
+.ps-tabs span b { color: var(--text2); margin-left: 2px; }
 
-.ps-body { max-height: 190px; overflow: auto; border-top: 1px solid #2a2e4f; }
-.ps-empty { padding: 16px; font-size: 12px; color: #8a8fb5; }
-.ps-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-.ps-table th { position: sticky; top: 0; background: #141938; text-align: right; font-weight: 600; color: #8a8fb5; padding: 6px 12px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; }
-.ps-table td { text-align: right; padding: 6px 12px; color: #c0c4e0; border-top: 1px solid #1a1e3f; white-space: nowrap; }
+.ps-body { max-height: 190px; overflow: auto; border-top: 1px solid var(--line); }
+.ps-empty { padding: 16px; font-size: calc(13px * var(--fs)); color: var(--muted); }
+.ps-table { width: 100%; border-collapse: collapse; font-size: calc(13px * var(--fs)); }
+.ps-table th { position: sticky; top: 0; background: var(--panel); text-align: right; font-weight: 600; color: var(--muted); padding: 6px 12px; font-size: calc(12px * var(--fs)); text-transform: uppercase; letter-spacing: 0.4px; }
+.ps-table td { text-align: right; padding: 6px 12px; color: var(--text2); border-top: 1px solid var(--raised); white-space: nowrap; }
 .ps-table th:first-child, .ps-table td:first-child { text-align: left; }
-.ps-table small { color: #9a9ec0; }
-.ps-link { background: none; border: none; color: #e0e0e0; font-weight: 700; cursor: pointer; padding: 0; font-size: 12px; }
-.ps-link:hover { color: #26a69a; text-decoration: underline; }
-.ps-action { background: #1a1e3f; border: 1px solid #3a3e6f; color: #e0e0e0; border-radius: 4px; padding: 2px 10px; font-size: 11px; cursor: pointer; }
-.ps-action:hover { border-color: #ef5350; color: #ef5350; }
-.ps-type { font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 3px; }
-.ps-type.call { background: rgba(38, 166, 154, 0.2); color: #26a69a; }
-.ps-type.put { background: rgba(239, 83, 80, 0.2); color: #ef5350; }
-.ps-status { text-transform: capitalize; font-size: 11px; }
-.ps-status.pending { color: #ffca28; } .ps-status.filled { color: #26a69a; } .ps-status.cancelled { color: #787b9a; }
+.ps-table small { color: var(--muted); }
+.ps-link { background: none; border: none; color: var(--text); font-weight: 700; cursor: pointer; padding: 0; font-size: calc(13px * var(--fs)); }
+.ps-link:hover { color: var(--up); text-decoration: underline; }
+.ps-action { background: var(--raised); border: 1px solid var(--line2); color: var(--text); border-radius: 4px; padding: 2px 10px; font-size: calc(12px * var(--fs)); cursor: pointer; }
+.ps-action:hover { border-color: var(--down); color: var(--down); }
+.ps-type { font-size: calc(11px * var(--fs)); font-weight: 700; padding: 1px 5px; border-radius: 3px; }
+.ps-type.call { background: rgba(38, 166, 154, 0.2); color: var(--up); }
+.ps-type.put { background: rgba(239, 83, 80, 0.2); color: var(--down); }
+.ps-status { text-transform: capitalize; font-size: calc(12px * var(--fs)); }
+.ps-status.pending { color: var(--warn); } .ps-status.filled { color: var(--up); } .ps-status.cancelled { color: var(--muted); }
 
 @media (max-width: 900px) { .ps-body { overflow-x: auto; } }
 
-.ps-daily { flex: 0 0 auto; margin: 4px 8px 4px 0; padding: 4px 10px; background: #1a1e3f; border: 1px solid #3a3e6f; color: #e0e0e0; border-radius: 4px; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-.ps-daily:hover { border-color: #26a69a; color: #26a69a; }
+.ps-daily { flex: 0 0 auto; margin: 4px 8px 4px 0; padding: 4px 10px; background: var(--raised); border: 1px solid var(--line2); color: var(--text); border-radius: 4px; font-size: calc(12px * var(--fs)); font-weight: 600; cursor: pointer; white-space: nowrap; }
+.ps-daily:hover { border-color: var(--up); color: var(--up); }
 
-.ps-stats { display: flex; align-items: center; gap: 18px; padding: 6px 12px; font-size: 12px; color: #8a8fb5; border-bottom: 1px solid #1a1e3f; }
-.ps-stats b { color: #e0e0e0; margin-left: 4px; }
-.ps-stats b.up { color: #26a69a; } .ps-stats b.down { color: #ef5350; }
+.ps-stats { display: flex; align-items: center; gap: 18px; padding: 6px 12px; font-size: calc(13px * var(--fs)); color: var(--muted); border-bottom: 1px solid var(--raised); }
+.ps-stats b { color: var(--text); margin-left: 4px; }
+.ps-stats b.up { color: var(--up); } .ps-stats b.down { color: var(--down); }
 .ps-stats .ps-action { margin-left: auto; }
 
-.ps-table td.up { color: #26a69a; } .ps-table td.down { color: #ef5350; }
+.ps-table td.up { color: var(--up); } .ps-table td.down { color: var(--down); }
 
 .ps-body.tall { max-height: 340px; }
 
 .ps-range { display: flex; align-items: center; gap: 4px; padding: 6px 12px 2px; flex-wrap: wrap; }
-.ps-range button { padding: 3px 10px; background: #1a1e3f; border: 1px solid #2a2e4f; border-radius: 4px; color: #8a8fb5; font-size: 11px; font-weight: 600; cursor: pointer; }
-.ps-range button.active { background: #2962ff; border-color: #2962ff; color: #fff; }
-.ps-range span { margin-left: auto; font-size: 11px; color: #6a6e90; }
-.ps-table td.ps-when { white-space: nowrap; color: #c0c4e0; }
+.ps-range button { padding: 3px 10px; background: var(--raised); border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font-size: calc(12px * var(--fs)); font-weight: 600; cursor: pointer; }
+.ps-range button.active { background: var(--accent-bg); border-color: var(--accent); color: #fff; }
+.ps-range span { margin-left: auto; font-size: calc(12px * var(--fs)); color: var(--faint); }
+.ps-table td.ps-when { white-space: nowrap; color: var(--text2); }
 
 /* Sell ▾ / Buy ▾ popovers */
-.ps-pop { position: fixed; z-index: 60; background: #141938; border: 1px solid #3a3e6f; border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 4px; min-width: 150px; box-shadow: 0 6px 20px rgba(0, 0, 0, .5); }
-.ps-pop button { background: #1a1e3f; border: 1px solid #3a3e6f; color: #e0e0e0; border-radius: 4px; padding: 5px 10px; font-size: 12px; cursor: pointer; text-align: left; }
-.ps-pop button:hover:not(:disabled) { border-color: #ef5350; color: #ef5350; }
+.ps-pop { position: fixed; z-index: 60; background: var(--panel); border: 1px solid var(--line2); border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 4px; min-width: 150px; box-shadow: 0 6px 20px rgba(0, 0, 0, .5); }
+.ps-pop button { background: var(--raised); border: 1px solid var(--line2); color: var(--text); border-radius: 4px; padding: 5px 10px; font-size: calc(13px * var(--fs)); cursor: pointer; text-align: left; }
+.ps-pop button:hover:not(:disabled) { border-color: var(--down); color: var(--down); }
 .ps-pop button:disabled { opacity: .4; cursor: default; }
-.ps-pop small { color: #8a8fb5; }
+.ps-pop small { color: var(--muted); }
 .ps-buy-pop { min-width: 190px; padding: 10px; gap: 8px; }
-.ps-buy-pop button:hover:not(:disabled) { border-color: #26a69a; color: #26a69a; }
-.ps-pop-title { font-size: 12px; font-weight: 600; color: #c0c4e0; }
+.ps-buy-pop button:hover:not(:disabled) { border-color: var(--up); color: var(--up); }
+.ps-pop-title { font-size: calc(13px * var(--fs)); font-weight: 600; color: var(--text2); }
 .ps-pop-presets { display: flex; gap: 4px; } .ps-pop-presets button { flex: 1; text-align: center; padding: 4px 0; }
-.ps-pop-qty { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: #8a8fb5; }
-.ps-pop-qty input { width: 80px; background: #0d1030; color: #e0e0e0; border: 1px solid #2a2e4f; border-radius: 4px; padding: 3px 6px; }
-.ps-pop-cost { font-size: 11px; color: #8a8fb5; }
-.ps-buy-pop .ps-pop-go { background: #26a69a; border-color: #26a69a; color: #fff; text-align: center; font-weight: 700; }
+.ps-pop-qty { display: flex; align-items: center; justify-content: space-between; font-size: calc(13px * var(--fs)); color: var(--muted); }
+.ps-pop-qty input { width: 80px; background: var(--bg2); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+.ps-pop-cost { font-size: calc(12px * var(--fs)); color: var(--muted); }
+.ps-buy-pop .ps-pop-go { background: var(--up-bg); border-color: var(--up); color: #fff; text-align: center; font-weight: 700; }
 .ps-buy-pop .ps-pop-go:hover:not(:disabled) { color: #fff; filter: brightness(1.1); }
-.ps-action.ps-buy:hover { border-color: #26a69a; color: #26a69a; }
+.ps-action.ps-buy:hover { border-color: var(--up); color: var(--up); }
+/* a contract with a take profit or stop loss set */
+.ps-action.ps-exit-on { border-color: var(--accent); color: var(--accent); }
+.ps-pop-err { font-size: calc(12px * var(--fs)); color: var(--down); white-space: normal; max-width: 220px; }
+.ps-pop .ps-pop-clear { background: none; border-color: transparent; color: var(--muted); }

@@ -220,7 +220,7 @@ export const AirGaps: React.FC<Props> = ({ settings, update, ranked, setupCount,
       <div className="ag-note">
         Air gap: empty space between two EMA clouds (5/12, 34/50, 72/89, 180/200). When price is on the far side of its own cloud and
         the next cloud is far away, nothing stands in the way, and that cloud's near edge is the target. Ranked by room (in ATRs) and
-        how much of the day's usual range is left. Lists come from Moomoo when it is connected. Candles: a full pass reads Yahoo (delayed) for every
+        how much of the day's usual range is left. Lists come from Moomoo when it is connected. Candles: a full pass reads your data source once for every
         symbol; the best candidates are then re-read from Moomoo's live candles (a limited number at a time, so your live
         prices are not starved). Each row says which it used. A pass over the Nasdaq 100 and S&amp;P 500 takes a minute or two. A rule-based screen, not a prediction or advice.
       </div>

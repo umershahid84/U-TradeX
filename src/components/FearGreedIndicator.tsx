@@ -10,15 +10,15 @@ interface FearGreedIndicatorProps {
 }
 
 const colorFor = (score: number) =>
-  score < 25 ? '#ef5350' : score < 45 ? '#ff9800' : score < 55 ? '#ffc107' : score < 75 ? '#8bc34a' : '#26a69a';
+  score < 25 ? 'var(--down)' : score < 45 ? 'var(--warn)' : score < 55 ? 'var(--warn)' : score < 75 ? 'var(--up)' : 'var(--up)';
 
 const labelFor = (score: number) =>
   score < 25 ? 'EXTREME FEAR' : score < 45 ? 'FEAR' : score < 55 ? 'NEUTRAL' : score < 75 ? 'GREED' : 'EXTREME GREED';
 
 const getSignalColor = (signal: FearGreedData['signal']) => {
-  if (signal.includes('BUY')) return '#26a69a';
-  if (signal.includes('SELL')) return '#ef5350';
-  return '#ffc107';
+  if (signal.includes('BUY')) return 'var(--up)';
+  if (signal.includes('SELL')) return 'var(--down)';
+  return 'var(--warn)';
 };
 
 const Gauge: React.FC<{ value: number }> = ({ value }) => (

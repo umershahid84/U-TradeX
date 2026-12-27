@@ -22,7 +22,7 @@ export interface ThemeColors {
 }
 
 export const THEME_COLORS: Record<ChartTheme, ThemeColors> = {
-  dark: { bg: '#0a0e27', text: '#e0e0e0', grid: '#1a1e3f', border: '#2a2e4f', line: '#5C8DFF' },
+  dark: { bg: '#0f131a', text: '#c2cad6', grid: '#1a212c', border: '#28313f', line: '#5C8DFF' },
   light: { bg: '#ffffff', text: '#131722', grid: '#eceff4', border: '#d1d4dc', line: '#2962FF' },
 };
 

@@ -1,4 +1,5 @@
 import React from 'react';
+import { Icon } from './Icon';
 import './DrawingTools.css';
 
 export type DrawingTool =
@@ -17,11 +18,11 @@ interface DrawingToolsProps {
 }
 
 export const DRAWING_TOOLS: { id: DrawingTool; label: string; icon: string }[] = [
-  { id: 'none', label: 'Cursor', icon: '🖱️' },
-  { id: 'trendline', label: 'Trend Line', icon: '📈' },
-  { id: 'horizontal', label: 'Horizontal Line', icon: '➖' },
-  { id: 'rectangle', label: 'Rectangle', icon: '▭' },
-  { id: 'fibonacci', label: 'Fibonacci', icon: '🔢' },
+  { id: 'none', label: 'Cursor', icon: 'cursor' },
+  { id: 'trendline', label: 'Trend Line', icon: 'trendline' },
+  { id: 'horizontal', label: 'Horizontal Line', icon: 'horizontal' },
+  { id: 'rectangle', label: 'Rectangle', icon: 'rectangle' },
+  { id: 'fibonacci', label: 'Fibonacci', icon: 'fibonacci' },
 ];
 
 /** Slim vertical tool rail along the left edge of the chart */
@@ -36,12 +37,12 @@ export const DrawingTools: React.FC<DrawingToolsProps> = ({ onToolSelect, select
         title={tool.label}
         aria-label={tool.label}
       >
-        {tool.icon}
+        <Icon name={tool.icon} />
       </button>
     ))}
     <span className="rail-sep" />
     <button className="rail-btn danger" onClick={onClearAll} title="Clear all drawings" aria-label="Clear all drawings">
-      🗑️
+      <Icon name="trash" />
     </button>
   </div>
 );
