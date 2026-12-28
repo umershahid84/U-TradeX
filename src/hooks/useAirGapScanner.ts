@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RealMarketDataService } from '../services/realMarketData';
 import { AirGapSetup, CurlSetup, dailyRange, findAirGap, findCurl } from '../utils/airGap';
-import { MoomooLists, UniverseId, loadRussell, saveRussell, universeSymbols } from '../utils/universes';
+import { MoomooLists, NASDAQ_100, RUSSELL_3000, SP_500, UniverseId, loadRussell, saveRussell, universeSymbols } from '../utils/universes';
 import { enableSound, playAlert } from '../utils/alertSound';
 import { etClock } from '../utils/lateDay';
 import { closeMinutes, isTradingDay } from '../utils/marketCalendar';
@@ -72,7 +72,7 @@ interface Options {
 export function useAirGapScanner({ watchlist, onAlert }: Options) {
   const [settings, setSettings] = useState<GapSettings>(loadSettings);
   const [setups, setSetups] = useState<Record<string, AirGapSetup>>({});
-  const [progress, setProgress] = useState({ done: 0, total: 0, failed: 0 });
+  const [progress, setProgress] = useState({ done: 0, total: 0, failed: 0, minsLeft: 0 });
   const [updatedAt, setUpdatedAt] = useState(0);
   // how many of the scanned symbols are up / down on the day (the dashboard's breadth line)
   const [breadth, setBreadth] = useState({ up: 0, down: 0, total: 0 });
@@ -137,7 +137,7 @@ export function useAirGapScanner({ watchlist, onAlert }: Options) {
   const scanSymbol = useCallback(async (symbol: string, hot: boolean): Promise<AirGapSetup | null> => {
     const market = RealMarketDataService.getInstance();
     const { interval } = settingsRef.current;
-    // a full pass uses Yahoo (hundreds of symbols); the best candidates are re-read from Moomoo's live candles when it is connected
+    // a full pass (hundreds of symbols) goes to Schwab when connected; the best candidates are re-read more often
     const { bars, source } = await market.fetchChartWithSource(symbol, interval, interval === '5m' ? '5d' : '1mo', false, hot ? 'scan' : 'yahoo');
     const day = etClock(Date.now()).date;
     let d = daily.current.get(symbol);
@@ -199,7 +199,7 @@ export function useAirGapScanner({ watchlist, onAlert }: Options) {
 
   const symbolsOf = useCallback(() => universeSymbols(settingsRef.current.universe, watchRef.current, russellRef.current, moomooLists.current), []);
 
-  /** Ask Moomoo for the lists the chosen universe needs (once per session each) */
+  /** Ask Moomoo for the lists the chosen universe needs (once per session each); the built-in ones are used when it has none */
   const loadLists = useCallback(async () => {
     const u = settingsRef.current.universe;
     const need: ('ndx' | 'sp500' | 'russell3000')[] = u === 'ndx' ? ['ndx'] : u === 'sp500' ? ['sp500'] : u === 'both' ? ['ndx', 'sp500'] : u === 'russell' ? ['russell3000'] : [];
@@ -211,7 +211,7 @@ export function useAirGapScanner({ watchlist, onAlert }: Options) {
         setListInfo((i) => ({ ...i, [name]: { source: 'moomoo', count: r.symbols.length, note: r.plate } }));
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
-        const fallback = name === 'russell3000' ? russellRef.current.length : name === 'ndx' ? universeSymbols('ndx', []).length : universeSymbols('sp500', []).length;
+        const fallback = (name === 'russell3000' ? RUSSELL_3000 : name === 'ndx' ? NASDAQ_100 : SP_500).length;
         setListInfo((i) => ({ ...i, [name]: { source: 'fallback', count: fallback, note: /Unknown endpoint|unreachable|not running/i.test(msg) ? 'Moomoo is not connected here' : msg } }));
       }
     }
@@ -226,7 +226,10 @@ export function useAirGapScanner({ watchlist, onAlert }: Options) {
     const pass = async (symbols: string[], full: boolean) => {
       let done = 0, failed = 0;
       const queue = [...symbols];
-      if (full) setProgress({ done: 0, total: symbols.length, failed: 0 });
+      const again: string[] = [];
+      const startedAt = Date.now();
+      let lastHot = startedAt;
+      if (full) setProgress({ done: 0, total: symbols.length, failed: 0, minsLeft: 0 });
       let lastFlush = 0;
       const flush = (force = false) => {
         if (!force && Date.now() - lastFlush < 700) return;
@@ -236,22 +239,31 @@ export function useAirGapScanner({ watchlist, onAlert }: Options) {
         setUpdatedAt(Date.now());
         const vals = Object.values(changes.current);
         setBreadth({ up: vals.filter((v) => v > 0).length, down: vals.filter((v) => v < 0).length, total: vals.length });
-        if (full) setProgress({ done, total: symbols.length, failed });
+        // the pace is only known after a while
+        const minsLeft = done >= 40 ? Math.ceil((((Date.now() - startedAt) / done) * (symbols.length - done)) / 60_000) : 0;
+        if (full) setProgress({ done, total: symbols.length, failed, minsLeft });
       };
       const worker = async () => {
         while (!cancelled) {
-          const sym = queue.shift();
+          // a long list takes many minutes: re-read the best candidates in between, so their entries are not missed
+          if (full && Date.now() - lastHot > 120_000) {
+            lastHot = Date.now();
+            const best = Object.values(live.current).sort((a, b) => b.score - a.score).slice(0, 20).map((s) => s.symbol);
+            again.push(...best.filter((s) => !again.includes(s)));
+          }
+          const repeat = again.shift();
+          const sym = repeat ?? queue.shift();
           if (!sym) return;
           try {
-            const s = await scanSymbol(sym, !full);
+            const s = await scanSymbol(sym, !full || !!repeat);
             if (s) {
               live.current[sym] = s;
               handle(s, barMs);
             } else delete live.current[sym];
           } catch {
-            failed++;
+            if (!repeat) failed++;
           }
-          done++;
+          if (!repeat) done++;
           flush();
         }
       };

@@ -40,14 +40,13 @@
 @media (max-width: 900px) { .ag-controls select, .ag-controls input[type=number] { font-size: calc(16px * var(--fs)); } }
 
 .ag-import { margin-bottom: 8px; padding: 8px 10px; background: var(--raised); border: 1px dashed var(--line2); border-radius: 6px; font-size: calc(12px * var(--fs)); color: var(--muted); display: flex; flex-direction: column; gap: 6px; }
-.ag-import b { color: var(--text); } .ag-import p { margin: 0; line-height: 1.4; } .ag-import a { color: var(--accent); }
+.ag-import summary { cursor: pointer; } .ag-import p { margin: 0; line-height: 1.4; } .ag-import a { color: var(--accent); }
 .ag-import textarea { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; color: var(--text); padding: 5px 7px; font-size: calc(12px * var(--fs)); resize: vertical; }
 .ag-import button { align-self: flex-start; padding: 4px 10px; background: var(--accent-bg); border: none; border-radius: 4px; color: #fff; font-size: calc(12px * var(--fs)); cursor: pointer; }
 .ag-import input[type=file] { font-size: calc(12px * var(--fs)); color: var(--text2); }
 @media (max-width: 900px) { .ag-import textarea { font-size: calc(16px * var(--fs)); } }
 
-.ag-source { margin-bottom: 8px; font-size: calc(12px * var(--fs)); color: var(--warn); line-height: 1.35; }
-.ag-source.moomoo { color: var(--up); }
+.ag-source { margin-bottom: 8px; font-size: calc(12px * var(--fs)); color: var(--muted); line-height: 1.35; }
 
 .ag-src { font-size: calc(11px * var(--fs)); padding: 0 5px; border-radius: 3px; background: var(--line); color: var(--muted); }
 .ag-src.moomoo, .ag-src.schwab { background: rgba(38,166,154,.18); color: var(--up); }

@@ -1,7 +1,7 @@
 import { sourceLabel } from '../services/realMarketData';
 import React, { useMemo, useState } from 'react';
 import { AirGapSetup, CurlSetup } from '../utils/airGap';
-import { UNIVERSES, parseSymbolList } from '../utils/universes';
+import { RUSSELL_3000, UNIVERSES, listNote, parseSymbolList } from '../utils/universes';
 import { GapAlert, GapSettings } from '../hooks/useAirGapScanner';
 import { playAlert, enableSound } from '../utils/alertSound';
 import './AirGaps.css';
@@ -11,7 +11,7 @@ interface Props {
   update: (patch: Partial<GapSettings>) => void;
   ranked: AirGapSetup[];
   setupCount: number;
-  progress: { done: number; total: number; failed: number };
+  progress: { done: number; total: number; failed: number; minsLeft: number };
   /** Time of the newest candle among the setups */
   dataAsOf: number;
   updatedAt: number;
@@ -123,33 +123,18 @@ export const AirGaps: React.FC<Props> = ({ settings, update, ranked, setupCount,
         </label>
       </div>
 
-      {(() => {
-        const name = settings.universe === 'ndx' ? 'ndx' : settings.universe === 'sp500' ? 'sp500' : settings.universe === 'russell' ? 'russell3000' : settings.universe === 'both' ? 'sp500' : '';
-        const info = name ? listInfo[name] : undefined;
-        if (!info) return null;
-        return (
-          <div className={`ag-source ${info.source}`}>
-            {info.source === 'moomoo' ? `✓ List from Moomoo: ${info.count} symbols${info.note ? ` (${info.note})` : ''}` : `List: ${settings.universe === 'russell' ? 'imported' : 'built-in, approximate'} (${info.count} symbols). Moomoo gave none${info.note ? `: ${info.note}` : ''}`}
-          </div>
-        );
-      })()}
+      {settings.universe !== 'watchlist' && <div className="ag-source">{listNote(settings.universe, listInfo, russell)}</div>}
 
-      {settings.universe === 'russell' && listInfo.russell3000?.source !== 'moomoo' && (
-        <div className="ag-import">
-          <div>
-            <b>{russell.length ? `${russell.length} tickers imported` : 'No list yet'}</b>
-            {russell.length > 0 && <span> · about {Math.max(1, Math.round(russell.length / 800))}–{Math.max(2, Math.round(russell.length / 500))} min per full pass</span>}
-          </div>
-          <p>
-            Moomoo did not supply the Russell 3000 list, so import it: on the{' '}
-            <a href="https://www.ishares.com/us/products/239714/ishares-russell-3000-etf" target="_blank" rel="noreferrer">iShares IWV page</a>{' '}
-            use <em>Detailed Holdings and Analytics → Download</em>, then choose the file here (or paste tickers).
-          </p>
+      {settings.universe === 'russell' && (
+        <details className="ag-import">
+          <summary>Use my own list instead</summary>
+          <p>Choose a file with a ticker column (or a plain list), or paste tickers.</p>
           <input type="file" accept=".csv,.txt,text/csv,text/plain" aria-label="Choose a holdings file" onChange={(e) => { const f = e.target.files?.[0]; if (f) void f.text().then(importText); e.target.value = ''; }} />
           <textarea value={paste} onChange={(e) => setPaste(e.target.value)} placeholder="…or paste tickers separated by spaces, commas or lines" rows={2} />
           {paste.trim() && <button type="button" onClick={() => importText(paste)}>Import pasted list</button>}
+          {russell.length > 0 && <button type="button" onClick={() => { setRussell([]); setImportMsg(''); }}>Back to the built-in list ({RUSSELL_3000.length.toLocaleString('en-US')})</button>}
           {importMsg && <small>{importMsg}</small>}
-        </div>
+        </details>
       )}
 
       {settings.running && (
@@ -157,7 +142,7 @@ export const AirGaps: React.FC<Props> = ({ settings, update, ranked, setupCount,
           {scanning ? (
             <>
               <div className="ag-prog-bar"><i style={{ width: `${(progress.done / progress.total) * 100}%` }} /></div>
-              <span>Scanning {progress.done} / {progress.total}{progress.failed ? ` · ${progress.failed} skipped` : ''}</span>
+              <span>Scanning {progress.done} / {progress.total}{progress.failed ? ` · ${progress.failed} skipped` : ''}{progress.minsLeft ? ` · about ${progress.minsLeft} min left` : ''}</span>
             </>
           ) : (
             <span>

@@ -46,7 +46,9 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 type Params = Record<string, string | number | boolean | undefined>;
 const MAX_PER_MINUTE = 110;
-const BULK_GAP_MS = 60_000 / 65;
+const BULK_GAP_MS = 60_000 / 95;
+// scans stop at this many requests in the last minute, so live prices always have room
+const BULK_MAX = 90;
 /** How long an answer is reused, by endpoint */
 const TTL: Record<string, number> = { '/quotes': 1200, '/pricehistory': 8000, '/chains': 4000, '/expirationchain': 10 * 60_000 };
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -197,8 +199,9 @@ export class SchwabClient {
     for (;;) {
       const now = Date.now();
       this.sent = this.sent.filter((t) => now - t < 60_000);
-      if (this.sent.length < MAX_PER_MINUTE) break;
-      await wait(this.sent[0] + 60_000 - now + 20);
+      const max = bulk ? BULK_MAX : MAX_PER_MINUTE;
+      if (this.sent.length < max) break;
+      await wait(Math.max(20, this.sent[this.sent.length - max] + 60_000 - now + 20));
     }
     this.sent.push(Date.now());
   }
@@ -535,6 +538,18 @@ export function withSchwab(route: RouteFn, client: SchwabClient): RouteFn {
       }
       return { status: 404, body: { error: 'no name available' } };
     }
+    // scans and backtests ask for hundreds of symbols: Schwab serves those, Moomoo has only a few candle slots
+    if (name === 'chart' && (query.yahoo === '1' || query.scan === '1') && client.connected) {
+      const s = toSchwabSymbol(query.symbol);
+      if (s) {
+        try {
+          const bars = await schwabCandles(client, s, query.interval ?? '5m', query.range ?? '1d', query.prepost === 'true', Date.now(), undefined, true);
+          if (bars.length) return { status: 200, body: { symbol: query.symbol, bars, source: 'schwab' }, cacheSeconds: 1 };
+        } catch (e) {
+          client.lastError = errText(e);
+        }
+      }
+    }
     const sym = schwabSymbol(query.symbol);
     if (!sym || !client.connected) return route(p, query);
     try {
@@ -684,7 +699,7 @@ export function withSchwabOnly(client: SchwabClient): RouteFn {
         const sym = toSchwabSymbol(query.symbol);
         if (!sym) return no(`Schwab has no candles for ${query.symbol}`);
         const ov = { added: 0 };
-        const bars = await schwabCandles(client, sym, query.interval ?? '5m', query.range ?? '1d', query.prepost === 'true', Date.now(), ov, query.yahoo === '1');
+        const bars = await schwabCandles(client, sym, query.interval ?? '5m', query.range ?? '1d', query.prepost === 'true', Date.now(), ov, query.yahoo === '1' || query.scan === '1');
         if (!bars.length) return no(`Schwab returned no candles for ${query.symbol}`);
         return { status: 200, body: { symbol: query.symbol, bars, source: ov.added ? 'schwab+futures' : 'schwab', ...(ov.added ? { overlay: `${FUTURES[sym].name} futures` } : {}) }, cacheSeconds: 1 };
       }
@@ -757,6 +772,6 @@ export function withSchwabOnly(client: SchwabClient): RouteFn {
       client.lastError = errText(e);
       return no(`Schwab: ${client.lastError}`);
     }
-    return no(`${name || 'this'} data is not offered while only Schwab is selected (turn Moomoo on in the Data menu for Moomoo's own stock lists)`);
+    return no(`${name || 'this'} data is not offered while only Schwab is selected`);
   };
 }

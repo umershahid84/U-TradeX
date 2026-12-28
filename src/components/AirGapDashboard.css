@@ -13,8 +13,7 @@
 .agd-chips { display: flex; gap: 4px; flex-wrap: wrap; }
 .agd-chips button { padding: 4px 11px; border-radius: 14px; border: 1px solid var(--line2); background: var(--raised); color: var(--text2); font-size: calc(12.5px * var(--fs)); font-weight: 600; cursor: pointer; }
 .agd-chips button.on { background: var(--down-bg); border-color: var(--down); color: #fff; }
-.agd-source { font-size: calc(12px * var(--fs)); color: var(--warn); margin: 0 2px 8px; }
-.agd-source.moomoo { color: var(--up); }
+.agd-source { font-size: calc(12px * var(--fs)); color: var(--muted); margin: 0 2px 8px; }
 .agd-grid { display: grid; gap: 12px; align-items: start; }
 .agd-grid.full { grid-template-columns: 280px minmax(0, 1fr) 380px; grid-template-areas: "markets top3 alerts" "table table alerts"; }
 .agd-grid.focus { grid-template-columns: minmax(0, 1fr) 380px; grid-template-areas: "top3 alerts"; }

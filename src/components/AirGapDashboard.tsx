@@ -1,7 +1,7 @@
 import { sourceLabel } from '../services/realMarketData';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AirGapSetup, CurlSetup } from '../utils/airGap';
-import { UNIVERSES } from '../utils/universes';
+import { UNIVERSES, listNote } from '../utils/universes';
 import { GapAlert, GapSettings } from '../hooks/useAirGapScanner';
 import { enableSound, playAlert } from '../utils/alertSound';
 import { RealMarketDataService, WatchQuote } from '../services/realMarketData';
@@ -13,7 +13,8 @@ interface Props {
   update: (patch: Partial<GapSettings>) => void;
   ranked: AirGapSetup[];
   setups: Record<string, AirGapSetup>;
-  progress: { done: number; total: number; failed: number };
+  progress: { done: number; total: number; failed: number; minsLeft: number };
+  russell: string[];
   updatedAt: number;
   dataAsOf: number;
   breadth: { up: number; down: number; total: number };
@@ -114,7 +115,7 @@ const Card: React.FC<{ s: AirGapSetup; n: number; onSelect: (sym: string) => voi
  * A full-screen air gap dashboard: markets and breadth, the best three setups as cards, today's alerts with live status,
  * and the ranked table. Panels can be switched between Full, Focus (cards and alerts) and Table layouts.
  */
-export const AirGapDashboard: React.FC<Props> = ({ settings, update, ranked, setups, progress, updatedAt, dataAsOf, breadth, marketBias, curls, board, clearBoard, listInfo, onSelect, onClose }) => {
+export const AirGapDashboard: React.FC<Props> = ({ settings, update, ranked, setups, progress, updatedAt, dataAsOf, breadth, marketBias, curls, board, clearBoard, listInfo, russell, onSelect, onClose }) => {
   const [direction, setDirection] = useState<Direction>('all');
   const [layout, setLayout] = useState<Layout>(() => {
     try {
@@ -248,7 +249,7 @@ export const AirGapDashboard: React.FC<Props> = ({ settings, update, ranked, set
   const scanning = settings.running && progress.total > 0 && progress.done < progress.total;
   const entries = board.filter((a) => a.type === 'entry').length;
   const targets = board.filter((a) => a.type === 'target').length;
-  const info = listInfo[settings.universe === 'ndx' ? 'ndx' : settings.universe === 'russell' ? 'russell3000' : 'sp500'];
+  const note = listNote(settings.universe, listInfo, russell);
   const upPct = breadth.total ? Math.round((breadth.up / breadth.total) * 100) : 0;
   const closed = dataAsOf > 0 && Date.now() - dataAsOf > 25 * 60_000;
 
@@ -257,7 +258,7 @@ export const AirGapDashboard: React.FC<Props> = ({ settings, update, ranked, set
       <div className="agd-bar">
         <h2>↕ Air Gap scanner</h2>
         <span className="agd-status">
-          {!settings.running ? 'Stopped' : scanning ? `Scanning ${progress.done} / ${progress.total}${progress.failed ? ` · ${progress.failed} skipped` : ''}` : `${Object.keys(setups).length} with a gap · updated ${updatedAt ? clock(updatedAt) : '—'} ET`}
+          {!settings.running ? 'Stopped' : scanning ? `Scanning ${progress.done} / ${progress.total}${progress.failed ? ` · ${progress.failed} skipped` : ''}${progress.minsLeft ? ` · about ${progress.minsLeft} min left` : ''}` : `${Object.keys(setups).length} with a gap · updated ${updatedAt ? clock(updatedAt) : '—'} ET`}
           {closed ? ` · market closed (candles as of ${clock(dataAsOf)} ET, no alerts)` : ''}
         </span>
         <div className="agd-grow" />
@@ -299,11 +300,7 @@ export const AirGapDashboard: React.FC<Props> = ({ settings, update, ranked, set
           ))}
         </div>
       </div>
-      {info && (
-        <div className={`agd-source ${info.source}`}>
-          {info.source === 'moomoo' ? `✓ List from Moomoo: ${info.count} symbols${info.note ? ` (${info.note})` : ''}` : `List: ${settings.universe === 'russell' ? 'imported' : 'built-in, approximate'} (${info.count} symbols)${info.note ? ` · ${info.note}` : ''}`}
-        </div>
-      )}
+      {note && <div className="agd-source">{note}</div>}
 
       {(() => {
         const grab = (id: PanelId) => ({
@@ -479,7 +476,7 @@ export const AirGapDashboard: React.FC<Props> = ({ settings, update, ranked, set
       })()}
 
       <div className="agd-note">
-        Air gap: empty space between two EMA clouds. A rule-based screen of Moomoo and Yahoo candles (Yahoo can be delayed). Educational, not a prediction or advice.
+        Air gap: empty space between two EMA clouds. A rule-based screen of your data source's candles. Educational, not a prediction or advice.
       </div>
     </div>
   );

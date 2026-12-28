@@ -1185,6 +1185,7 @@ function App() {
           board={gap.board}
           clearBoard={gap.clearBoard}
           listInfo={gap.listInfo}
+          russell={gap.russell}
           onSelect={(s) => { handleSymbolChange(s); setGapDashOpen(false); if (isMobile) setMobileView('chart'); }}
           onClose={() => setGapDashOpen(false)}
         />
