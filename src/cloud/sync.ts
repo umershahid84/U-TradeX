@@ -9,9 +9,9 @@ export const ACCOUNT = 'paperTradingAccount';
 const KEYS = [
   ACCOUNT, 'tpslLevels', 'watchlist', 'customIndicators', 'indicatorSelection', 'hiddenIndicators', 'alphaSignals', 'autoChart', 'autoPlanLayers', 'gapsCfg', 'logScale', 'planRiskPct',
   'pnlCardTheme', 'pnlCardAmounts', 'politicianMarkers', 'scanMinPrice', 'wsLocked', 'wsPreset', 'chartStyle', 'cloudInstances', 'orbBot', 'orbBotFired', 'orbBotOpen', 'airGapSettings',
-  'airGapDashLayout', 'airGapDashLocked', 'airGapRussell', 'priceAlerts', 'uiSettings',
+  'airGapDashLayout', 'airGapDashLocked', 'airGapRussell', 'priceAlerts', 'uiSettings', 'drawStyles', 'drawMagnet',
 ];
-const PREFIXES = ['appGrid:', 'airGapDashGrid:'];
+const PREFIXES = ['appGrid:', 'airGapDashGrid:', 'drawings:'];
 /** The other device wins here: these belong to trades already made */
 const CRITICAL = new Set([ACCOUNT, 'tpslLevels', 'orbBotFired', 'orbBotOpen']);
 

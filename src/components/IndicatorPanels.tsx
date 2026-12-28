@@ -1,13 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  createChart,
-  IChartApi,
-  Time,
-  HistogramData,
-  LineData,
-  HistogramSeries,
-  LineSeries
-} from 'lightweight-charts';
+import { createChart, IChartApi, ISeriesApi, MouseEventParams, Time, HistogramSeries, LineSeries } from 'lightweight-charts';
 import { ChartData } from '../types';
 import { etTimeOptions } from '../utils/chartTime';
 import { ChartTheme, THEME_COLORS } from '../utils/chartStyle';
@@ -20,24 +12,136 @@ interface IndicatorPanelsProps {
   showRSI: boolean;
   showMACD: boolean;
   theme?: ChartTheme;
+  /** The price chart: the panels show the same candles and follow its crosshair */
+  main: IChartApi | null;
 }
 
-// Remove a chart exactly once. The effect cleanup and the next effect run can both try to remove
-// the same chart; removing a disposed lightweight-charts instance throws and blanks the page.
-const disposeChart = (ref: React.MutableRefObject<IChartApi | null>) => {
-  const chart = ref.current;
-  ref.current = null;
-  if (!chart) return;
-  try {
-    chart.remove();
-  } catch {
-    /* already disposed */
-  }
-};
-
-// shorter than before so the price chart keeps the height; a panel can also be folded to its title bar
+// shorter than the price chart so that keeps the height; a panel can also be folded to its title bar
 const PANEL_H = 84;
 type PanelId = 'volume' | 'rsi' | 'macd';
+type Line = ISeriesApi<'Line'>;
+type Bars = ISeriesApi<'Histogram'>;
+
+const UP = '#26a69a', DOWN = '#ef5350';
+const at = (d: ChartData) => (d.time / 1000) as Time;
+/** A candle without a value yet still takes its place, so the panel lines up with the price chart */
+const points = (data: ChartData[], values: number[], color?: (v: number, i: number) => string) =>
+  data.map((d, i) => (Number.isFinite(values[i]) ? { time: at(d), value: values[i], ...(color ? { color: color(values[i], i) } : {}) } : { time: at(d) }));
+
+/** Adds a panel's series once, and returns what fills them. The first series carries the crosshair. */
+type Setup = (chart: IChartApi) => { first: Line | Bars; fill: (data: ChartData[]) => void };
+
+const SETUP: Record<PanelId, Setup> = {
+  volume: (chart) => {
+    const bars = chart.addSeries(HistogramSeries, { color: UP, priceFormat: { type: 'volume' } });
+    return { first: bars, fill: (data) => bars.setData(points(data, data.map((d) => d.volume), (_, i) => (i > 0 && data[i].close < data[i - 1].close ? DOWN : UP))) };
+  },
+  rsi: (chart) => {
+    const rsi = chart.addSeries(LineSeries, { color: '#2196F3', lineWidth: 2, title: 'RSI' });
+    for (const [price, color] of [[70, DOWN], [30, UP]] as const) rsi.createPriceLine({ price, color, lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: '' });
+    // keep 30 and 70 in view
+    rsi.applyOptions({
+      autoscaleInfoProvider: (original: () => { priceRange: { minValue: number; maxValue: number } | null } | null) => {
+        const r = original()?.priceRange;
+        return { priceRange: { minValue: Math.min(25, r?.minValue ?? 25), maxValue: Math.max(75, r?.maxValue ?? 75) } };
+      },
+    });
+    return { first: rsi, fill: (data) => rsi.setData(points(data, data.length < 15 ? [] : calculateRSISeries(data.map((d) => d.close), 14))) };
+  },
+  macd: (chart) => {
+    const bars = chart.addSeries(HistogramSeries, { color: UP });
+    const macd = chart.addSeries(LineSeries, { color: '#2196F3', lineWidth: 2, title: 'MACD' });
+    const signal = chart.addSeries(LineSeries, { color: '#FF9800', lineWidth: 2, title: 'Signal' });
+    return {
+      first: bars,
+      fill: (data) => {
+        const m = data.length < 26 ? { macd: [], signal: [] } : calculateMACDSeries(data.map((d) => d.close));
+        bars.setData(points(data, m.macd.map((v, i) => v - m.signal[i]), (v) => (v >= 0 ? UP : DOWN)));
+        macd.setData(points(data, m.macd));
+        signal.setData(points(data, m.signal));
+      },
+    };
+  },
+};
+
+/** One small chart under the price chart. It is made once and then only fed, so it does not flicker with every price. */
+const Panel: React.FC<{ id: PanelId; data: ChartData[]; theme: ChartTheme; main: IChartApi | null }> = ({ id, data, theme, main }) => {
+  const host = useRef<HTMLDivElement>(null);
+  const feed = useRef<(data: ChartData[]) => void>(() => undefined);
+  const dataRef = useRef(data);
+  dataRef.current = data;
+
+  useEffect(() => {
+    if (!host.current || !main) return;
+    const pal = THEME_COLORS[theme];
+    const chart = createChart(host.current, {
+      layout: {
+        attributionLogo: false, // the main chart above carries it
+        background: { color: pal.bg },
+        textColor: pal.text,
+      },
+      grid: { vertLines: { color: pal.grid }, horzLines: { color: pal.grid } },
+      width: host.current.clientWidth,
+      height: PANEL_H,
+      localization: etTimeOptions.localization,
+      timeScale: { tickMarkFormatter: etTimeOptions.timeScale.tickMarkFormatter, timeVisible: true, secondsVisible: false, borderColor: pal.border },
+      rightPriceScale: { borderColor: pal.border, scaleMargins: { top: 0.1, bottom: id === 'volume' ? 0 : 0.1 } },
+      // moved by the price chart, never on its own
+      handleScroll: false,
+      handleScale: false,
+      crosshair: { mode: 0, horzLine: { visible: false, labelVisible: false }, vertLine: { color: '#7d8aa0', width: 1, style: 2, labelVisible: false } },
+    });
+    const { first, fill } = SETUP[id](chart);
+
+    let frame = 0;
+    let gone = false;
+    let time: Time | null = null;
+    const cross = () => {
+      if (gone) return;
+      try {
+        if (time !== null) chart.setCrosshairPosition(0, time, first);
+        else chart.clearCrosshairPosition();
+      } catch { /* no candles yet */ }
+    };
+    const follow = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (gone) return;
+        try {
+          const range = main.timeScale().getVisibleLogicalRange();
+          const axis = main.priceScale('right').width();
+          const width = main.timeScale().width() + axis;
+          if (!range || width <= axis) return;
+          chart.applyOptions({ width, rightPriceScale: { minimumWidth: axis } });
+          chart.timeScale().setVisibleLogicalRange(range);
+        } catch { return; }
+        // a new range is applied in the next frame, and the cross is placed by it
+        frame = requestAnimationFrame(() => { frame = requestAnimationFrame(cross); });
+      });
+    };
+    const move = (p: MouseEventParams<Time>) => { time = p.point ? p.time ?? null : null; cross(); };
+    feed.current = (bars) => { fill(bars); follow(); };
+    feed.current(dataRef.current);
+    main.timeScale().subscribeVisibleLogicalRangeChange(follow);
+    main.timeScale().subscribeSizeChange(follow);
+    main.subscribeCrosshairMove(move);
+    return () => {
+      gone = true;
+      cancelAnimationFrame(frame);
+      feed.current = () => undefined;
+      try {
+        main.timeScale().unsubscribeVisibleLogicalRangeChange(follow);
+        main.timeScale().unsubscribeSizeChange(follow);
+        main.unsubscribeCrosshairMove(move);
+      } catch { /* the price chart went first */ }
+      chart.remove();
+    };
+  }, [id, main, theme]);
+
+  useEffect(() => feed.current(data), [data]);
+
+  return <div ref={host} className="panel-chart" />;
+};
 
 const loadFolded = (): Record<PanelId, boolean> => {
   try {
@@ -48,14 +152,7 @@ const loadFolded = (): Record<PanelId, boolean> => {
   }
 };
 
-export const IndicatorPanels: React.FC<IndicatorPanelsProps> = ({
-  data,
-  showVolume,
-  showRSI,
-  showMACD,
-  theme = 'dark',
-}) => {
-  const pal = THEME_COLORS[theme];
+export const IndicatorPanels: React.FC<IndicatorPanelsProps> = ({ data, showVolume, showRSI, showMACD, theme = 'dark', main }) => {
   const [folded, setFolded] = useState<Record<PanelId, boolean>>(loadFolded);
   const toggleFold = (id: PanelId) =>
     setFolded((f) => {
@@ -67,329 +164,21 @@ export const IndicatorPanels: React.FC<IndicatorPanelsProps> = ({
       }
       return next;
     });
-  const volumeContainerRef = useRef<HTMLDivElement>(null);
-  const rsiContainerRef = useRef<HTMLDivElement>(null);
-  const macdContainerRef = useRef<HTMLDivElement>(null);
-  
-  const volumeChartRef = useRef<IChartApi | null>(null);
-  const rsiChartRef = useRef<IChartApi | null>(null);
-  const macdChartRef = useRef<IChartApi | null>(null);
-
-  // Volume Panel
-  useEffect(() => {
-    if (!showVolume || folded.volume || !volumeContainerRef.current || !data.length) {
-      disposeChart(volumeChartRef);
-      return;
-    }
-
-    try {
-      // Create volume chart
-      const chart = createChart(volumeContainerRef.current, {
-        layout: {
-          attributionLogo: false, // the main chart above carries it
-          background: { color: pal.bg },
-          textColor: pal.text,
-        },
-        grid: {
-          vertLines: { color: pal.grid },
-          horzLines: { color: pal.grid },
-        },
-        width: volumeContainerRef.current.clientWidth,
-        height: PANEL_H,
-        localization: etTimeOptions.localization,
-        timeScale: {
-          tickMarkFormatter: etTimeOptions.timeScale.tickMarkFormatter,
-          timeVisible: true,
-          secondsVisible: false,
-          borderColor: pal.border,
-        },
-        rightPriceScale: {
-          borderColor: pal.border,
-        },
-      });
-
-      volumeChartRef.current = chart;
-
-      const volumeSeries = chart.addSeries(HistogramSeries, {
-        color: '#26a69a',
-        priceFormat: {
-          type: 'volume',
-        },
-      });
-
-      const volumeData: HistogramData[] = data.map((d, i) => {
-        const prevClose = i > 0 ? data[i - 1].close : d.close;
-        const color = d.close >= prevClose ? '#26a69a' : '#ef5350';
-        return {
-          time: (d.time / 1000) as Time,
-          value: d.volume,
-          color,
-        };
-      });
-
-      volumeSeries.setData(volumeData);
-      chart.timeScale().fitContent();
-
-      const handleResize = () => {
-        if (volumeContainerRef.current && volumeChartRef.current) {
-          volumeChartRef.current.applyOptions({
-            width: volumeContainerRef.current.clientWidth,
-          });
-        }
-      };
-
-      window.addEventListener('resize', handleResize);
-
-      return () => {
-        window.removeEventListener('resize', handleResize);
-        disposeChart(volumeChartRef);
-      };
-    } catch (error) {
-      console.error('Error creating volume panel:', error);
-      disposeChart(volumeChartRef);
-    }
-  }, [data, showVolume, folded.volume, theme]);
-
-  // RSI Panel
-  useEffect(() => {
-    if (!showRSI || folded.rsi || !rsiContainerRef.current || !data.length || data.length < 15) {
-      disposeChart(rsiChartRef);
-      return;
-    }
-
-    try {
-      // Create RSI chart
-      const chart = createChart(rsiContainerRef.current, {
-        layout: {
-          attributionLogo: false, // the main chart above carries it
-          background: { color: pal.bg },
-          textColor: pal.text,
-        },
-        grid: {
-          vertLines: { color: pal.grid },
-          horzLines: { color: pal.grid },
-        },
-        width: rsiContainerRef.current.clientWidth,
-        height: PANEL_H,
-        localization: etTimeOptions.localization,
-        timeScale: {
-          tickMarkFormatter: etTimeOptions.timeScale.tickMarkFormatter,
-          timeVisible: true,
-          secondsVisible: false,
-          borderColor: pal.border,
-        },
-        rightPriceScale: {
-          borderColor: pal.border,
-          scaleMargins: {
-            top: 0.1,
-            bottom: 0.1,
-          },
-        },
-      });
-
-      rsiChartRef.current = chart;
-
-      // Calculate RSI values for each point
-      const closes = data.map(d => d.close);
-      const rsiValues = calculateRSISeries(closes, 14);
-
-      const rsiSeries = chart.addSeries(LineSeries, {
-        color: '#2196F3',
-        lineWidth: 2,
-        title: 'RSI',
-      });
-
-      const rsiData: LineData[] = rsiValues
-        .map((value, i) => ({ time: (data[i].time / 1000) as Time, value }))
-        .filter((p) => !isNaN(p.value));
-
-      rsiSeries.setData(rsiData);
-
-      // Add overbought/oversold lines
-      const overboughtSeries = chart.addSeries(LineSeries, {
-        color: '#ef5350',
-        lineWidth: 1,
-        lineStyle: 2, // Dashed
-        priceLineVisible: false,
-        lastValueVisible: false,
-      });
-
-      const oversoldSeries = chart.addSeries(LineSeries, {
-        color: '#26a69a',
-        lineWidth: 1,
-        lineStyle: 2, // Dashed
-        priceLineVisible: false,
-        lastValueVisible: false,
-      });
-
-      const overboughtData: LineData[] = data.map(d => ({
-        time: (d.time / 1000) as Time,
-        value: 70,
-      }));
-
-      const oversoldData: LineData[] = data.map(d => ({
-        time: (d.time / 1000) as Time,
-        value: 30,
-      }));
-
-      overboughtSeries.setData(overboughtData);
-      oversoldSeries.setData(oversoldData);
-
-      chart.timeScale().fitContent();
-
-      const handleResize = () => {
-        if (rsiContainerRef.current && rsiChartRef.current) {
-          rsiChartRef.current.applyOptions({
-            width: rsiContainerRef.current.clientWidth,
-          });
-        }
-      };
-
-      window.addEventListener('resize', handleResize);
-
-      return () => {
-        window.removeEventListener('resize', handleResize);
-        disposeChart(rsiChartRef);
-      };
-    } catch (error) {
-      console.error('Error creating RSI panel:', error);
-      disposeChart(rsiChartRef);
-    }
-  }, [data, showRSI, folded.rsi, theme]);
-
-  // MACD Panel
-  useEffect(() => {
-    if (!showMACD || folded.macd || !macdContainerRef.current || !data.length || data.length < 26) {
-      disposeChart(macdChartRef);
-      return;
-    }
-
-    try {
-      // Create MACD chart
-      const chart = createChart(macdContainerRef.current, {
-        layout: {
-          attributionLogo: false, // the main chart above carries it
-          background: { color: pal.bg },
-          textColor: pal.text,
-        },
-        grid: {
-          vertLines: { color: pal.grid },
-          horzLines: { color: pal.grid },
-        },
-        width: macdContainerRef.current.clientWidth,
-        height: PANEL_H,
-        localization: etTimeOptions.localization,
-        timeScale: {
-          tickMarkFormatter: etTimeOptions.timeScale.tickMarkFormatter,
-          timeVisible: true,
-          secondsVisible: false,
-          borderColor: pal.border,
-        },
-        rightPriceScale: {
-          borderColor: pal.border,
-        },
-      });
-
-      macdChartRef.current = chart;
-
-      // Calculate MACD
-      const closes = data.map(d => d.close);
-      const { macd: macdLine, signal: signalLine } = calculateMACDSeries(closes);
-
-      // Histogram data (MACD - Signal)
-      const histogramSeries = chart.addSeries(HistogramSeries, {
-        color: '#26a69a',
-      });
-
-      const histogramData: HistogramData[] = macdLine
-        .map((macd, i) => {
-          const hist = macd - signalLine[i];
-          return {
-            time: (data[i].time / 1000) as Time,
-            value: hist,
-            color: hist >= 0 ? '#26a69a' : '#ef5350',
-          };
-        })
-        .filter((p) => !isNaN(p.value));
-
-      histogramSeries.setData(histogramData);
-
-      // MACD line
-      const macdSeries = chart.addSeries(LineSeries, {
-        color: '#2196F3',
-        lineWidth: 2,
-        title: 'MACD',
-      });
-
-      const macdLineData: LineData[] = macdLine
-        .map((value, i) => ({ time: (data[i].time / 1000) as Time, value }))
-        .filter((p) => !isNaN(p.value));
-
-      macdSeries.setData(macdLineData);
-
-      // Signal line
-      const signalSeries = chart.addSeries(LineSeries, {
-        color: '#FF9800',
-        lineWidth: 2,
-        title: 'Signal',
-      });
-
-      const signalLineData: LineData[] = signalLine
-        .map((value, i) => ({ time: (data[i].time / 1000) as Time, value }))
-        .filter((p) => !isNaN(p.value));
-
-      signalSeries.setData(signalLineData);
-
-      chart.timeScale().fitContent();
-
-      const handleResize = () => {
-        if (macdContainerRef.current && macdChartRef.current) {
-          macdChartRef.current.applyOptions({
-            width: macdContainerRef.current.clientWidth,
-          });
-        }
-      };
-
-      window.addEventListener('resize', handleResize);
-
-      return () => {
-        window.removeEventListener('resize', handleResize);
-        disposeChart(macdChartRef);
-      };
-    } catch (error) {
-      console.error('Error creating MACD panel:', error);
-      disposeChart(macdChartRef);
-    }
-  }, [data, showMACD, folded.macd, theme]);
-
+  const panels: { id: PanelId; title: string; show: boolean }[] = [
+    { id: 'volume', title: 'Volume', show: showVolume },
+    { id: 'rsi', title: 'RSI (14)', show: showRSI },
+    { id: 'macd', title: 'MACD (12, 26, 9)', show: showMACD },
+  ];
   return (
     <div className="indicator-panels">
-      {showVolume && (
-        <div className="panel-container">
-          <button type="button" className="panel-header" aria-expanded={!folded.volume} onClick={() => toggleFold('volume')} title="Click to fold or unfold">
-            <i>{folded.volume ? '▸' : '▾'}</i> Volume
+      {panels.filter((p) => p.show).map(({ id, title }) => (
+        <div key={id} className="panel-container">
+          <button type="button" className="panel-header" aria-expanded={!folded[id]} onClick={() => toggleFold(id)} title="Click to fold or unfold">
+            <i>{folded[id] ? '▸' : '▾'}</i> {title}
           </button>
-          {!folded.volume && <div ref={volumeContainerRef} className="panel-chart" />}
+          {!folded[id] && <Panel id={id} data={data} theme={theme} main={main} />}
         </div>
-      )}
-      
-      {showRSI && (
-        <div className="panel-container">
-          <button type="button" className="panel-header" aria-expanded={!folded.rsi} onClick={() => toggleFold('rsi')} title="Click to fold or unfold">
-            <i>{folded.rsi ? '▸' : '▾'}</i> RSI (14)
-          </button>
-          {!folded.rsi && <div ref={rsiContainerRef} className="panel-chart" />}
-        </div>
-      )}
-      
-      {showMACD && (
-        <div className="panel-container">
-          <button type="button" className="panel-header" aria-expanded={!folded.macd} onClick={() => toggleFold('macd')} title="Click to fold or unfold">
-            <i>{folded.macd ? '▸' : '▾'}</i> MACD (12, 26, 9)
-          </button>
-          {!folded.macd && <div ref={macdContainerRef} className="panel-chart" />}
-        </div>
-      )}
+      ))}
     </div>
   );
 };

@@ -435,7 +435,23 @@ body.chart-expanded { overflow: hidden; }
 
 .fp-grip { margin: -4px -4px 8px; padding: 3px 8px; font-size: calc(11.5px * var(--fs)); font-weight: 600; letter-spacing: .3px; color: var(--muted); background: var(--bg2); border-bottom: 1px solid var(--line); border-radius: 4px 4px 0 0; cursor: grab; user-select: none; touch-action: none; }
 .fp-grip:hover { color: var(--text); }
-.trading-chart-container.no-toolbar .chart-legend { top: 10px; }
 
-/* with the toolbar hidden the Ripster trend badge still sits at the top: keep the indicator list under it */
-.trading-chart-container.no-toolbar .chart-legend { top: 48px; }
+
+/* cursor over the candles, and over drawings that can be picked up */
+.chart.plot-cursor, .chart.plot-cursor canvas { cursor: crosshair; }
+.chart.draw-hover, .chart.draw-hover canvas { cursor: move !important; }
+.chart.draw-handle, .chart.draw-handle canvas { cursor: pointer !important; }
+.chart.draw-drag, .chart.draw-drag canvas { cursor: grabbing !important; }
+.chart.draw-tool, .chart.draw-tool canvas { cursor: crosshair !important; }
+.drawing-mode-indicator { pointer-events: none; animation: none; top: 34px; right: 120px; padding: 5px 12px; font-size: calc(12.5px * var(--fs)); }
+.scale-buttons .fit { width: auto; padding: 0 6px; font-size: calc(11px * var(--fs)); }
+/* the strip with the candle's prices sits at the top on computers: what floats over the chart starts below it */
+@media (min-width: 901px) {
+  .trading-chart-container.no-toolbar .chart-top-controls, .trading-chart-container.no-toolbar .indicator-panel { top: 32px; }
+  .trading-chart-container.no-toolbar .chart-legend { top: 28px; left: 6px; }
+  .trading-chart-container.no-toolbar.has-trend .chart-legend { top: 70px; }
+  .chart-expand-btn { top: 32px; }
+}
+@media (max-width: 900px) { .drawing-mode-indicator { top: auto; bottom: 48px; right: auto; left: 8px; } .drawing-rail { overflow-x: auto; } .rail-btn { flex: none; } }
+/* while drawing, the indicator list lets clicks through to the chart */
+.trading-chart-container.drawing .chart-legend > * { pointer-events: none; }

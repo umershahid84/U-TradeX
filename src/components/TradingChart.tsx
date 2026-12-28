@@ -11,7 +11,8 @@ import {
   LineSeries,
   AreaSeries,
   BarSeries,
-  PriceScaleMode
+  PriceScaleMode,
+  CrosshairMode
 } from 'lightweight-charts';
 import { Order, ChartData, TimeFrame, CustomIndicator, CustomIndicatorStatus, PriceAlert, Position, TakeProfitStopLoss } from '../types';
 import { AlertsPanel } from './AlertsPanel';
@@ -42,7 +43,11 @@ import {
 } from './emaClouds/cloudConfig';
 import { CloudSettingsDialog } from './emaClouds/CloudSettingsDialog';
 import { RealMarketDataService } from '../services/realMarketData';
-import { DrawingTools, DrawingTool } from './DrawingTools';
+import { DrawingTools } from './DrawingTools';
+import { DrawingTool } from '../utils/drawings';
+import { DrawingController, DrawingUi } from './drawingController';
+import { DrawingBar } from './DrawingBar';
+import { ChartReadout } from './ChartReadout';
 import { IndicatorPanels } from './IndicatorPanels';
 import { CustomIndicatorPanel } from './CustomIndicatorPanel';
 import { useDraggable } from '../hooks/useDraggable';
@@ -54,7 +59,7 @@ import './TradingChart.css';
 
 /** A command from the side menu to a chart tool */
 export interface ChartUiCommand {
-  id: 'indicators' | 'myindicators' | 'alerts' | 'style' | 'plan' | 'autoplan' | 'politicians' | 'fibonacci' | 'tool:none' | 'tool:trendline' | 'tool:horizontal' | 'tool:rectangle' | 'tool:fibonacci' | 'clear' | 'undo';
+  id: 'indicators' | 'myindicators' | 'alerts' | 'style' | 'plan' | 'autoplan' | 'politicians' | 'fibonacci' | `tool:${DrawingTool}` | 'magnet' | 'clear' | 'undo' | 'redo';
   n: number;
 }
 export interface ChartUiState {
@@ -62,6 +67,8 @@ export interface ChartUiState {
   myindicators: boolean;
   /** The drawing tool in use ('none' = cursor) */
   tool: DrawingTool;
+  /** Drawings snap to the candles */
+  magnet: boolean;
   alerts: boolean;
   style: boolean;
   plan: boolean;
@@ -126,16 +133,8 @@ const DEFAULT_INDICATORS: IndicatorState = {
     volume: true,
 };
 
-interface DrawingObject {
-  id: string;
-  type: DrawingTool;
-  series?: ISeriesApi<'Line'>;
-  /** Parts of one drawing (a rectangle has four lines, a Fibonacci one per level) share a group */
-  group?: string;
-  data: LineData[];
-  startPoint?: { time: Time; price: number };
-  endPoint?: { time: Time; price: number };
-}
+const drawHint = (tool: DrawingTool, drafting: boolean) =>
+  tool === 'horizontal' ? 'Click a price · Esc to cancel' : tool === 'vertical' ? 'Click a time · Esc to cancel' : drafting ? 'Click to finish · Esc to cancel' : 'Click the start, or press and drag · Esc to cancel';
 
 export const TradingChart: React.FC<TradingChartProps> = ({
   symbol,
@@ -169,22 +168,14 @@ export const TradingChart: React.FC<TradingChartProps> = ({
   const indicatorSeriesRef = useRef<Map<string, ISeriesApi<any>>>(new Map());
   const customManagerRef = useRef<CustomIndicatorManager | null>(null);
   const sessionBandsRef = useRef<SessionBandsPrimitive | null>(null);
-  const drawingsRef = useRef<DrawingObject[]>([]);
-  const drawingStateRef = useRef<{
-    isDrawing: boolean;
-    startPoint: { time: Time; price: number } | null;
-  }>({
-    isDrawing: false,
-    startPoint: null,
-  });
+  // the automatic Fibonacci's lines; the user's own drawings live in the controller
+  const autoFibRef = useRef<ISeriesApi<'Line'>[]>([]);
+  const drawRef = useRef<DrawingController | null>(null);
+  const [draw, setDraw] = useState<DrawingUi>({ tool: 'none', selected: null, drafting: false, magnet: true });
+  const [chartApi, setChartApi] = useState<IChartApi | null>(null);
+  // set once the user zooms or scrolls: from then on new candles and size changes leave the view alone
+  const viewMoved = useRef(false);
   const dataRef = useRef<ChartData[]>([]);
-  // selectedToolRef: Tracks the current tool selection for the click handler.
-  // We need both ref and state because:
-  // - The ref is used in the chart click handler (set up once in useEffect with empty deps)
-  //   to avoid stale closures
-  // - The state is used for React re-renders to update the UI
-  const selectedToolRef = useRef<DrawingTool>('none');
-  const [isDrawingMode, setIsDrawingMode] = useState(false);
   // Only the selector menu: indicators stay on the chart when the menu is closed
   const [showIndicatorPanel, setShowIndicatorPanel] = useState(false);
   // Every Ripster cloud indicator on the chart; the same one can be added any number of times
@@ -200,7 +191,6 @@ export const TradingChart: React.FC<TradingChartProps> = ({
   const dragAlerts = useDraggable('alertsPanel');
   const dragCustom = useDraggable('customPanel');
   const [showFibonacci, setShowFibonacci] = useState(false);
-  const [selectedTool, setSelectedTool] = useState<DrawingTool>('none');
   const [ripsterTrend, setRipsterTrend] = useState<'bullish' | 'bearish' | 'neutral'>('neutral');
   const [showCustomPanel, setShowCustomPanel] = useState(false);
   const [showAlertsPanel, setShowAlertsPanel] = useState(false);
@@ -351,7 +341,7 @@ export const TradingChart: React.FC<TradingChartProps> = ({
   const onMoveAlertRef = useRef(onMoveAlert);
   onMoveAlertRef.current = onMoveAlert;
   // Right-click menu: add an alert at the cursor's price, or delete the alert under it
-  const [menu, setMenu] = useState<{ x: number; y: number; price: number; alertId?: string; alertPrice?: number; level?: 'takeProfit' | 'stopLoss' } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; price: number; alertId?: string; alertPrice?: number; level?: 'takeProfit' | 'stopLoss'; drawing?: { id: string; locked: boolean } } | null>(null);
   const [customIndicators, setCustomIndicators] = useState<CustomIndicator[]>(() => {
     try {
       const saved = localStorage.getItem('customIndicators');
@@ -408,229 +398,6 @@ export const TradingChart: React.FC<TradingChartProps> = ({
     dataRef.current = data;
   }, [data]);
 
-  const handleChartClick = (time: Time, price: number) => {
-    // Validate inputs
-    if (!time || !price || isNaN(price)) return;
-    if (selectedToolRef.current === 'none') return;
-
-    // Special case: horizontal line only needs one click
-    if (selectedToolRef.current === 'horizontal') {
-      // Get time range for the line
-      const currentData = dataRef.current;
-      if (!currentData || currentData.length === 0) return;
-      const startTime = currentData[0].time / 1000;
-      const endTime = currentData[currentData.length - 1].time / 1000;
-      
-      createDrawing(
-        'horizontal',
-        { time: startTime as Time, price },
-        { time: endTime as Time, price }
-      );
-      
-      // Reset tool to cursor after drawing
-      setSelectedTool('none');
-      selectedToolRef.current = 'none';
-      return;
-    }
-
-    if (!drawingStateRef.current.isDrawing) {
-      // First click - start drawing
-      drawingStateRef.current = {
-        isDrawing: true,
-        startPoint: { time, price },
-      };
-      setIsDrawingMode(true);
-    } else {
-      // Second click - finish drawing
-      const startPoint = drawingStateRef.current.startPoint;
-      if (!startPoint) return;
-
-      const endPoint = { time, price };
-      createDrawing(selectedToolRef.current, startPoint, endPoint);
-
-      // Reset drawing state
-      drawingStateRef.current = {
-        isDrawing: false,
-        startPoint: null,
-      };
-      setIsDrawingMode(false);
-      
-      // Reset tool to cursor after drawing
-      setSelectedTool('none');
-      selectedToolRef.current = 'none';
-    }
-  };
-
-  const createDrawing = (
-    type: DrawingTool,
-    startPoint: { time: Time; price: number },
-    endPoint: { time: Time; price: number }
-  ) => {
-    if (!chartRef.current) return;
-
-    const drawingId = `${type}-${Date.now()}`;
-    let series: ISeriesApi<'Line'> | undefined;
-    let lineData: LineData[] = [];
-    // a line series needs strictly rising times: put the earlier click first and keep the two apart
-    if (Number(startPoint.time) > Number(endPoint.time)) [startPoint, endPoint] = [endPoint, startPoint];
-    if (Number(startPoint.time) === Number(endPoint.time)) {
-      const d = dataRef.current;
-      const step = d.length > 1 ? Math.max(1, Math.round((d[d.length - 1].time - d[0].time) / 1000 / (d.length - 1))) : 60;
-      endPoint = { ...endPoint, time: (Number(endPoint.time) + step) as Time };
-    }
-
-    switch (type) {
-      case 'trendline':
-        // Create a trend line between two points
-        series = chartRef.current.addSeries(LineSeries, {
-          color: '#2196F3',
-          lineWidth: 2,
-          title: 'Trend Line',
-          priceLineVisible: false,
-          lastValueVisible: false,
-        });
-        lineData = [
-          { time: startPoint.time, value: startPoint.price },
-          { time: endPoint.time, value: endPoint.price },
-        ];
-        series.setData(lineData);
-        break;
-
-      case 'horizontal':
-        // Create a horizontal line at the clicked price
-        series = chartRef.current.addSeries(LineSeries, {
-          color: '#FFC107',
-          lineWidth: 2,
-          lineStyle: 2, // Dashed
-          title: 'H-Line',
-          priceLineVisible: true,
-          lastValueVisible: true,
-        });
-        
-        // Use all available data points for horizontal line
-        const minTime = Math.min(Number(startPoint.time), Number(endPoint.time));
-        const maxTime = Math.max(Number(startPoint.time), Number(endPoint.time));
-        
-        lineData = [
-          { time: minTime as Time, value: startPoint.price },
-          { time: maxTime as Time, value: startPoint.price },
-        ];
-        series.setData(lineData);
-        break;
-
-      case 'rectangle':
-        // Create a rectangle using 4 lines
-        const rectMinTime = Math.min(Number(startPoint.time), Number(endPoint.time));
-        const rectMaxTime = Math.max(Number(startPoint.time), Number(endPoint.time));
-        const rectMinPrice = Math.min(startPoint.price, endPoint.price);
-        const rectMaxPrice = Math.max(startPoint.price, endPoint.price);
-
-        // Get all data points within the time range for better rendering
-        
-        // Top line
-        const topSeries = chartRef.current.addSeries(LineSeries, {
-          color: '#9C27B0',
-          lineWidth: 2,
-          title: 'Rectangle',
-          priceLineVisible: false,
-          lastValueVisible: false,
-        });
-        const topLineData: LineData[] = [
-          { time: rectMinTime as Time, value: rectMaxPrice },
-          { time: rectMaxTime as Time, value: rectMaxPrice },
-        ];
-        topSeries.setData(topLineData);
-
-        // Bottom line
-        const bottomSeries = chartRef.current.addSeries(LineSeries, {
-          color: '#9C27B0',
-          lineWidth: 2,
-          priceLineVisible: false,
-          lastValueVisible: false,
-        });
-        const bottomLineData: LineData[] = [
-          { time: rectMinTime as Time, value: rectMinPrice },
-          { time: rectMaxTime as Time, value: rectMinPrice },
-        ];
-        bottomSeries.setData(bottomLineData);
-
-        // Left line - need multiple time points to show as vertical
-        const leftSeries = chartRef.current.addSeries(LineSeries, {
-          color: '#9C27B0',
-          lineWidth: 2,
-          priceLineVisible: false,
-          lastValueVisible: false,
-        });
-        // a line series cannot have two points at the same time, so the sides rise over one second (a vertical line on screen)
-        const leftLineData: LineData[] = [
-          { time: rectMinTime as Time, value: rectMinPrice },
-          { time: (rectMinTime + 1) as Time, value: rectMaxPrice },
-        ];
-        leftSeries.setData(leftLineData);
-
-        // Right line
-        const rightSeries = chartRef.current.addSeries(LineSeries, {
-          color: '#9C27B0',
-          lineWidth: 2,
-          priceLineVisible: false,
-          lastValueVisible: false,
-        });
-        const rightLineData: LineData[] = [
-          { time: rectMaxTime as Time, value: rectMinPrice },
-          { time: (rectMaxTime + 1) as Time, value: rectMaxPrice },
-        ];
-        rightSeries.setData(rightLineData);
-
-        // Store all rectangle parts as separate drawings
-        drawingsRef.current.push(
-          { id: `${drawingId}-top`, group: drawingId, type: 'rectangle', series: topSeries, data: topLineData, startPoint, endPoint },
-          { id: `${drawingId}-bottom`, group: drawingId, type: 'rectangle', series: bottomSeries, data: bottomLineData, startPoint, endPoint },
-          { id: `${drawingId}-left`, group: drawingId, type: 'rectangle', series: leftSeries, data: leftLineData, startPoint, endPoint },
-          { id: `${drawingId}-right`, group: drawingId, type: 'rectangle', series: rightSeries, data: rightLineData, startPoint, endPoint }
-        );
-        return; // Early return since we already added to drawingsRef
-
-      case 'fibonacci': {
-        // retracement between the two clicks: one line per level, running on to the right of the second click
-        const hi = Math.max(startPoint.price, endPoint.price), lo = Math.min(startPoint.price, endPoint.price);
-        const up = endPoint.price >= startPoint.price; // 0% at the end of the move
-        const d = dataRef.current;
-        const step = d.length > 1 ? Math.max(1, Math.round((d[d.length - 1].time - d[0].time) / 1000 / (d.length - 1))) : 60;
-        const t0 = Number(startPoint.time), t1 = Number(endPoint.time) + step * 20;
-        const levels: { r: number; c: string }[] = [
-          { r: 0, c: '#9e9e9e' }, { r: 0.236, c: '#ef5350' }, { r: 0.382, c: '#ff9800' }, { r: 0.5, c: '#fdd835' },
-          { r: 0.618, c: '#26a69a' }, { r: 0.786, c: '#42a5f5' }, { r: 1, c: '#9e9e9e' },
-        ];
-        levels.forEach((lv, k) => {
-          const price = up ? hi - (hi - lo) * lv.r : lo + (hi - lo) * lv.r;
-          const s2 = chartRef.current!.addSeries(LineSeries, {
-            color: lv.c, lineWidth: 1, lineStyle: lv.r === 0 || lv.r === 1 ? 0 : 2, title: `${(lv.r * 100).toFixed(1)}%`,
-            priceLineVisible: false, lastValueVisible: false,
-          });
-          const dt: LineData[] = [{ time: t0 as Time, value: price }, { time: t1 as Time, value: price }];
-          s2.setData(dt);
-          drawingsRef.current.push({ id: `fibdraw-${drawingId}-${k}`, type: 'fibonacci', series: s2, group: drawingId, data: dt, startPoint, endPoint });
-        });
-        return;
-      }
-
-      default:
-        return;
-    }
-
-    if (series) {
-      drawingsRef.current.push({
-        id: drawingId,
-        group: drawingId,
-        type,
-        series,
-        data: lineData,
-        startPoint,
-        endPoint,
-      });
-    }
-  };
-
   useEffect(() => {
     if (!chartContainerRef.current) return;
 
@@ -669,8 +436,11 @@ export const TradingChart: React.FC<TradingChartProps> = ({
       rightPriceScale: {
         borderColor: '#28313f',
       },
+      // the cross follows the pointer freely instead of jumping to each candle's close
       crosshair: {
-        mode: 1,
+        mode: CrosshairMode.Normal,
+        vertLine: { color: '#7d8aa0', width: 1, style: 2, labelBackgroundColor: '#3a475c' },
+        horzLine: { color: '#7d8aa0', width: 1, style: 2, labelBackgroundColor: '#3a475c' },
       },
     });
 
@@ -692,36 +462,26 @@ export const TradingChart: React.FC<TradingChartProps> = ({
     autoChartRef.current = new AutoChartManager(chart, candleSeries);
     alphaRef.current = new AlphaManager(chart, candleSeries);
     gapsRef.current = attachGapZones(candleSeries);
+    const drawings = new DrawingController(chartContainerRef.current, chart, candleSeries as ISeriesApi<'Candlestick'>, symbol, setDraw, () => alertArmedRef.current);
+    drawRef.current = drawings;
+    drawings.setBars(dataRef.current);
+    setChartApi(chart);
 
-    // Add click handler for drawing tools
+    const host = chartContainerRef.current;
+    const moved = (e: Event) => { if (e.type !== 'mousemove' || (e as MouseEvent).buttons === 1) viewMoved.current = true; };
+    for (const t of ['wheel', 'mousemove', 'touchmove']) host.addEventListener(t, moved, { passive: true });
+
+    // Armed from the alerts panel: place an alert at the clicked price
     chart.subscribeClick((param) => {
-      // Armed from the alerts panel: place an alert at the clicked price
-      if (alertArmedRef.current && param.point) {
-        const alertPrice = candleSeries.coordinateToPrice(param.point.y);
-        if (alertPrice) onAddAlertRef.current(alertPrice as number);
-        alertArmedRef.current = false;
-        setAlertArmed(false);
-        return;
-      }
-      if (!param.point) return;
-      const price = candleSeries.coordinateToPrice(param.point.y);
-      if (!price) return;
-      // clicks in the empty space past the newest (or before the oldest) candle have no time: work it out from the position
-      let t = param.time as Time | undefined;
-      if (!t) {
-        const logical = chart.timeScale().coordinateToLogical(param.point.x);
-        const d = dataRef.current;
-        if (logical === null || d.length < 2) return;
-        const step = Math.max(1, Math.round((d[d.length - 1].time - d[0].time) / 1000 / (d.length - 1)));
-        const last = d.length - 1;
-        const sec = logical > last ? d[last].time / 1000 + (logical - last) * step : d[0].time / 1000 + logical * step;
-        t = Math.round(sec) as Time;
-      }
-      handleChartClick(t, price as number);
+      if (!alertArmedRef.current || !param.point) return;
+      const alertPrice = candleSeries.coordinateToPrice(param.point.y);
+      if (alertPrice) onAddAlertRef.current(alertPrice as number);
+      alertArmedRef.current = false;
+      setAlertArmed(false);
     });
 
     // Handle resize. When the width changes (e.g. a sidebar is shown or hidden) refit the
-    // candles so they use the new space instead of staying bunched to one side.
+    // candles so they use the new space, unless the user has picked a view of their own.
     let lastWidth = chartContainerRef.current.clientWidth;
     const handleResize = () => {
       if (chartContainerRef.current && chartRef.current) {
@@ -732,7 +492,7 @@ export const TradingChart: React.FC<TradingChartProps> = ({
         });
         if (width !== lastWidth) {
           lastWidth = width;
-          chartRef.current.timeScale().fitContent();
+          if (!viewMoved.current) chartRef.current.timeScale().fitContent();
         }
       }
     };
@@ -753,6 +513,10 @@ export const TradingChart: React.FC<TradingChartProps> = ({
       if (chartContainerRef.current) {
         resizeObserver.unobserve(chartContainerRef.current);
       }
+      for (const t of ['wheel', 'mousemove', 'touchmove']) host.removeEventListener(t, moved);
+      drawings.destroy();
+      drawRef.current = null;
+      setChartApi(null);
       // the line / area / bar series dies with its chart
       displaySeriesRef.current = null;
       chart.remove();
@@ -887,11 +651,13 @@ export const TradingChart: React.FC<TradingChartProps> = ({
         source.map((d) => ({ time: (d.time / 1000) as Time, open: d.open, high: d.high, low: d.low, close: d.close }))
       );
     }
+    drawRef.current?.layer.setTheme(chartStyle.theme === 'light');
     saveChartStyle(chartStyle);
   }, [chartStyle]);
 
   useEffect(() => {
     if (!candleSeriesRef.current) return;
+    drawRef.current?.setBars(data);
     // no candles (another symbol is loading, or it failed): clear the chart instead of leaving the previous symbol's candles
     if (!data.length) {
       candleSeriesRef.current.setData([]);
@@ -935,16 +701,31 @@ export const TradingChart: React.FC<TradingChartProps> = ({
     }
   }, [data, onPriceUpdate, chartStyle.type]);
 
-  // Separate effect for fitting content when symbol changes
+  // Show all candles when another set arrives (symbol, timeframe or range). A new candle on the same chart keeps the view the user picked.
+  const shownRef = useRef<{ first: number; step: number; len: number } | null>(null);
   useEffect(() => {
-    if (chartRef.current && data.length > 0) {
-      // Use a small delay to ensure chart has rendered
-      const timeoutId = setTimeout(() => {
-        chartRef.current?.timeScale().fitContent();
-      }, 100);
-      return () => clearTimeout(timeoutId);
-    }
-  }, [symbol, data.length]);
+    if (!chartRef.current || !data.length) return;
+    const len = data.length;
+    // the smallest gap among the newest candles is the candle size
+    const step = Math.min(...data.slice(-12).map((x, i, a) => (i ? x.time - a[i - 1].time : Infinity)));
+    const now = { first: data[0].time, step, len };
+    const was = shownRef.current;
+    shownRef.current = now;
+    if (!was || was.step !== now.step || (was.first !== now.first && Math.abs(was.len - len) > 5)) viewMoved.current = false;
+    if (viewMoved.current) return;
+    // Use a small delay to ensure chart has rendered
+    const timeoutId = setTimeout(() => {
+      if (!viewMoved.current) chartRef.current?.timeScale().fitContent();
+    }, 100);
+    return () => clearTimeout(timeoutId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [symbol, data.length, data[0]?.time, timeframe]);
+  const fitView = () => {
+    viewMoved.current = false;
+    chartRef.current?.timeScale().fitContent();
+    setAutoScale(true);
+    chartRef.current?.priceScale('right').applyOptions({ autoScale: true });
+  };
 
   // Load bars for every timeframe a visible cloud uses, and keep them fresh
   const chartMs = chartIntervalMs(data);
@@ -1408,7 +1189,7 @@ export const TradingChart: React.FC<TradingChartProps> = ({
     let restore: { scroll: unknown; scale: unknown } | null = null;
 
     const onDown = (e: MouseEvent | TouchEvent) => {
-      if (selectedToolRef.current !== 'none' || alertArmedRef.current) return;
+      if (alertArmedRef.current) return;
       if ('button' in e && e.button !== 0) return;
       const pt = point(e);
       const hit = alertAt(pt.clientX, pt.clientY);
@@ -1438,7 +1219,7 @@ export const TradingChart: React.FC<TradingChartProps> = ({
         return;
       }
       if ('touches' in e) return;
-      el.classList.toggle('alert-hover', alertAt(pt.clientX, pt.clientY) !== null && selectedToolRef.current === 'none');
+      el.classList.toggle('alert-hover', alertAt(pt.clientX, pt.clientY) !== null);
     };
 
     const onUp = () => {
@@ -1462,6 +1243,12 @@ export const TradingChart: React.FC<TradingChartProps> = ({
       e.preventDefault();
       const price = priceAtY(e.clientY);
       if (price === null || price <= 0) return;
+      const drawing = drawRef.current?.at(e.clientX, e.clientY);
+      if (drawing) {
+        drawRef.current!.select(drawing.id);
+        setMenu({ x: e.clientX, y: e.clientY, price, drawing: { id: drawing.id, locked: !!drawing.locked } });
+        return;
+      }
       const hit = alertAt(e.clientX, e.clientY);
       setMenu({ x: e.clientX, y: e.clientY, price, alertId: hit && !hit.level ? hit.id : undefined, alertPrice: hit?.price, level: hit?.level });
     };
@@ -1674,51 +1461,14 @@ export const TradingChart: React.FC<TradingChartProps> = ({
   const activeAlertCount = alerts.filter((a) => !a.triggeredAt).length;
 
   const handleToolSelect = (tool: DrawingTool) => {
-    setSelectedTool(tool);
-    selectedToolRef.current = tool;
-    // Reset drawing state when changing tools
-    drawingStateRef.current = {
-      isDrawing: false,
-      startPoint: null,
-    };
-    setIsDrawingMode(false);
+    alertArmedRef.current = false;
+    setAlertArmed(false);
+    drawRef.current?.setTool(tool);
   };
-
-  // Esc drops the tool in use (and a line half drawn)
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || selectedToolRef.current === 'none') return;
-      selectedToolRef.current = 'none';
-      drawingStateRef.current = { isDrawing: false, startPoint: null };
-      setSelectedTool('none');
-      setIsDrawingMode(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
-  // take back the last drawing (all its lines)
-  const handleUndoDrawing = () => {
-    const list = drawingsRef.current.filter((d) => d.group && !d.id.startsWith('fib-'));
-    const g = list[list.length - 1]?.group;
-    if (!g) return;
-    drawingsRef.current.filter((d) => d.group === g).forEach((d) => d.series && chartRef.current?.removeSeries(d.series));
-    drawingsRef.current = drawingsRef.current.filter((d) => d.group !== g);
-  };
-
   const handleClearAllDrawings = () => {
-    // Remove all drawing series from the chart
-    drawingsRef.current.forEach((drawing) => {
-      if (drawing.series && chartRef.current) {
-        chartRef.current.removeSeries(drawing.series);
-      }
-    });
-    drawingsRef.current = [];
+    drawRef.current?.clear();
+    removeFibonacciLevels();
     setShowFibonacci(false);
-    drawingStateRef.current = { isDrawing: false, startPoint: null };
-    setIsDrawingMode(false);
-    setSelectedTool('none');
-    selectedToolRef.current = 'none';
   };
 
   const addFibonacciLevels = () => {
@@ -1771,28 +1521,15 @@ export const TradingChart: React.FC<TradingChartProps> = ({
 
       fibSeries.setData(fibData);
 
-      drawingsRef.current.push({
-        id: `fib-${index}`,
-        type: 'fibonacci',
-        series: fibSeries,
-        data: fibData,
-      });
+      autoFibRef.current.push(fibSeries);
     });
     
     setShowFibonacci(true);
   };
 
   const removeFibonacciLevels = () => {
-    // Remove only Fibonacci drawings
-    const isAuto = (d: DrawingObject) => d.type === 'fibonacci' && !d.id.startsWith('fibdraw');
-    const fibDrawings = drawingsRef.current.filter(isAuto);
-    fibDrawings.forEach((drawing) => {
-      if (drawing.series && chartRef.current) {
-        chartRef.current.removeSeries(drawing.series);
-      }
-    });
-    // Keep only non-fibonacci drawings
-    drawingsRef.current = drawingsRef.current.filter(d => !isAuto(d));
+    autoFibRef.current.forEach((series) => chartRef.current?.removeSeries(series));
+    autoFibRef.current = [];
   };
 
   const toggleIndicator = (key: keyof IndicatorState) => {
@@ -1874,15 +1611,17 @@ export const TradingChart: React.FC<TradingChartProps> = ({
     switch (uiCommand.id) {
       case 'indicators': setShowIndicatorPanel((v) => !v); break;
       case 'myindicators': setShowCustomPanel((v) => !v); break;
-      case 'tool:none': case 'tool:trendline': case 'tool:horizontal': case 'tool:rectangle': case 'tool:fibonacci': handleToolSelect(uiCommand.id.slice(5) as DrawingTool); break;
+      case 'magnet': drawRef.current?.toggleMagnet(); break;
       case 'clear': handleClearAllDrawings(); break;
-      case 'undo': handleUndoDrawing(); break;
+      case 'undo': drawRef.current?.undo(); break;
+      case 'redo': drawRef.current?.redo(); break;
       case 'alerts': setShowAlertsPanel((v) => !v); break;
       case 'style': setShowStylePopover((v) => !v); break;
       case 'plan': setPlanOpen((v) => !v); setAutoPlanOpen(false); break;
       case 'autoplan': setAutoPlanOpen((v) => !v); setPlanOpen(false); break;
       case 'politicians': setPolOn((v) => !v); break;
       case 'fibonacci': addFibonacciLevels(); break;
+      default: if (uiCommand.id.startsWith('tool:')) handleToolSelect(uiCommand.id.slice(5) as DrawingTool);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uiCommand]);
@@ -1890,11 +1629,11 @@ export const TradingChart: React.FC<TradingChartProps> = ({
   // tell the side menu which tools are open
   useEffect(() => {
     onUiState?.({
-      indicators: showIndicatorPanel, myindicators: showCustomPanel, tool: selectedTool, alerts: showAlertsPanel, style: showStylePopover, plan: planOpen,
+      indicators: showIndicatorPanel, myindicators: showCustomPanel, tool: draw.tool, magnet: draw.magnet, alerts: showAlertsPanel, style: showStylePopover, plan: planOpen,
       autoplan: autoPlanOpen, politicians: polOn, fibonacci: showFibonacci, alertCount: activeAlertCount,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showIndicatorPanel, showCustomPanel, selectedTool, showAlertsPanel, showStylePopover, planOpen, autoPlanOpen, polOn, showFibonacci, activeAlertCount]);
+  }, [showIndicatorPanel, showCustomPanel, draw.tool, draw.magnet, showAlertsPanel, showStylePopover, planOpen, autoPlanOpen, polOn, showFibonacci, activeAlertCount]);
 
   // Render custom (Pine Script / JavaScript) indicators. They live in their own manager,
   // so toggling built-in indicators never removes them and removed ones are cleaned up.
@@ -1916,22 +1655,34 @@ export const TradingChart: React.FC<TradingChartProps> = ({
     }
   }, [customIndicators]);
 
+  // the Ripster trend badge takes the chart's top left corner; the indicator list sits there when it is not shown
+  const trendShown = clouds.some((i) => i.kind === 'ripster' && i.enabled && !isHidden(i.id) && isVisibleOn(i, chartMs) && i.clouds.some((c) => c.enabled));
+
   return (
-    <div ref={rootRef} className={`trading-chart-container ${expanded ? 'expanded' : ''} ${hideToolbar ? 'no-toolbar' : ''}`} data-chart-theme={chartStyle.theme}>
+    <div ref={rootRef} className={`trading-chart-container ${expanded ? 'expanded' : ''} ${hideToolbar ? 'no-toolbar' : ''} ${draw.tool !== 'none' ? 'drawing' : ''} ${trendShown ? 'has-trend' : ''}`} data-chart-theme={chartStyle.theme}>
       <DrawingTools
-        hidden={hideToolbar}
-        selectedTool={selectedTool}
+        hidden={hideToolbar && !expanded}
+        selectedTool={draw.tool}
+        magnet={draw.magnet}
+        onMagnet={() => drawRef.current?.toggleMagnet()}
+        onUndo={() => drawRef.current?.undo()}
         onToolSelect={handleToolSelect}
         onClearAll={handleClearAllDrawings}
       />
 
       <div className="chart-main">
-      {isDrawingMode && (
-        <div className="drawing-mode-indicator">
-          Click on chart to complete {selectedTool}
-        </div>
+      {draw.tool !== 'none' && (
+        <div className="drawing-mode-indicator">{drawHint(draw.tool, draw.drafting)}</div>
       )}
-      
+      {draw.selected && (
+        <DrawingBar
+          drawing={draw.selected}
+          onChange={(patch) => drawRef.current?.update(draw.selected!.id, patch)}
+          onDuplicate={() => drawRef.current?.duplicate()}
+          onDelete={() => drawRef.current?.remove()}
+        />
+      )}
+
       <div className="chart-top-controls">
         <div className="chart-control-buttons">
           <div className="button-row">
@@ -1989,7 +1740,7 @@ export const TradingChart: React.FC<TradingChartProps> = ({
             </>
             )}
 
-            {clouds.some((i) => i.kind === 'ripster' && i.enabled && !isHidden(i.id) && isVisibleOn(i, chartMs) && i.clouds.some((c) => c.enabled)) && (
+            {trendShown && (
               <div className={`trend-indicator trend-${ripsterTrend}`}>
                 Ripster Trend: {ripsterTrend.toUpperCase()}
               </div>
@@ -2229,7 +1980,13 @@ export const TradingChart: React.FC<TradingChartProps> = ({
           style={{ left: Math.min(menu.x, window.innerWidth - 230), top: Math.min(menu.y, window.innerHeight - 170) }}
           onContextMenu={(e) => e.preventDefault()}
         >
-          {menu.level ? (
+          {menu.drawing ? (
+            <>
+              <button type="button" onClick={() => { drawRef.current?.duplicate(menu.drawing!.id); setMenu(null); }}>Make a copy</button>
+              <button type="button" onClick={() => { drawRef.current?.update(menu.drawing!.id, { locked: !menu.drawing!.locked }); setMenu(null); }}>{menu.drawing.locked ? 'Unlock' : 'Lock in place'}</button>
+              <button type="button" onClick={() => { drawRef.current?.remove(menu.drawing!.id); setMenu(null); }}>🗑️ Delete drawing</button>
+            </>
+          ) : menu.level ? (
             <button type="button" onClick={() => { onSetLevel(menu.level!, undefined); setMenu(null); }}>
               🗑️ Remove {menu.level === 'takeProfit' ? 'take profit' : 'stop loss'} (${menu.alertPrice!.toFixed(2)})
             </button>
@@ -2255,7 +2012,7 @@ export const TradingChart: React.FC<TradingChartProps> = ({
             </>
           )}
           <span className="menu-hint">
-            {menu.level || menu.alertId ? 'Drag the line to move it' : position ? `${symbol} ${position.quantity < 0 ? 'short' : 'long'} · closes automatically` : `${symbol} · right-click`}
+            {menu.drawing ? 'Drag it to move it, or an end to resize it' : menu.level || menu.alertId ? 'Drag the line to move it' : position ? `${symbol} ${position.quantity < 0 ? 'short' : 'long'} · closes automatically` : `${symbol} · right-click`}
           </span>
         </div>
       )}
@@ -2274,6 +2031,7 @@ export const TradingChart: React.FC<TradingChartProps> = ({
         </div>
       )}
       
+      <ChartReadout chart={chartApi} data={data} />
       <div ref={chartContainerRef} className={`chart ${alertArmed ? 'alert-cursor' : ''}`} />
       <button
         type="button"
@@ -2303,6 +2061,7 @@ export const TradingChart: React.FC<TradingChartProps> = ({
       </button>
       {axisBottom > 0 && (
         <div className="scale-buttons" style={{ top: axisBottom - 27 }}>
+          <button type="button" className="fit" title="Show all candles and fit the price scale" onClick={fitView}>Fit</button>
           <button
             type="button"
             className={autoScale ? 'on' : ''}
@@ -2399,6 +2158,7 @@ export const TradingChart: React.FC<TradingChartProps> = ({
         showRSI={visibleIndicators.rsi}
         showMACD={visibleIndicators.macd}
         theme={chartStyle.theme}
+        main={chartApi}
       />
       </div>
     </div>

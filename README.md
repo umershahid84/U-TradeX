@@ -232,15 +232,9 @@ Once the application is running:
    - Indicators properly remove when unchecked (no more label stacking!)
 
 4. **Use Drawing Tools**
-   - Click "🎨 Drawing Tools" to open the drawing panel
-   - Select from available tools:
-     - Cursor (default selection mode)
-     - Trend Line (framework ready)
-     - Horizontal Line (framework ready)
-     - Rectangle (framework ready)
-     - Fibonacci Retracement
-   - Click "🔢 Add Fibonacci" to add automatic Fibonacci levels
-   - Click "🗑️ Clear All" to remove all drawings
+   - Pick a tool under **Draw** in the left menu (on phones, the strip above the chart), then click twice or press and drag
+   - Click a drawing to move, resize, restyle, lock, copy or delete it
+   - See *Drawing tools and cursor* below for everything it does
 
 5. **View BID/ASK Prices**
    - Located at the top of the chart
@@ -581,7 +575,7 @@ The platform is designed to support unlimited custom indicators:
 - [ ] User-created indicator library
 - [ ] Advanced order types (trailing stop, OCO)
 - [ ] Multi-chart layouts
-- [ ] Drawing tools (trend lines, fibonacci, etc.)
+- [x] Drawing tools (trend lines, fibonacci, etc.)
 - [ ] Backtesting engine
 - [ ] Strategy automation
 - [ ] Custom alerts and notifications
@@ -888,12 +882,20 @@ Strategies, Insight, Chart tools and Draw; click a heading to fold a group, or *
 ## Backtest, Draw menu and draggable panels
 
 - **Backtest** (left menu → Views): replays the Air Gap entry or the 5/12 curl over ~3 months of Yahoo 5-minute candles (regular hours), with min room, stop/target in ATRs (or cloud edge / next cloud), side and trend filters and a per-trade cost. Shows win/stop/target rates, average result after costs, profit factor, drawdown, an equity curve, first-half vs second-half and a **control** (the opposite side with the same stop and target). It is a short in-sample window: it cannot prove an edge.
-- **Draw** group in the left menu: Cursor, Trend line, Horizontal line, Rectangle, Fib retracement and Clear drawings (the rail on the chart is hidden). **My indicators** is a left-menu item too.
+- **My indicators** is a left-menu item too.
 - The Indicators panel, My indicators editor, Alerts and Chart style windows can be dragged by their grip bar (position is remembered). Saving a script closes its window and stores it immediately.
 - The Positions panel shrinks to its header when folded with the ▾ arrow, and the panels below move up.
 
-### Drawing tools and side menu (update)
-- Drawing fixes: the **Rectangle** never drew (its sides repeated the same time, which the chart rejects), **Fib retracement** drew nothing, clicks past the last candle were ignored and a second click to the left of the first failed. All four work now; **Esc** drops the tool and **Undo last drawing** takes back the last one.
+### Drawing tools and cursor
+- **Draw** in the left menu (a strip beside the chart on phones and in full screen): Trend line, Horizontal line, Vertical line, Rectangle, Fib retracement and **Measure** (price, percent, bars and time; the next click clears it). Click twice, or press and drag; the drawing is shown while you make it. **Shift** keeps a trend line level, **Esc** cancels.
+- **Adjust:** click a drawing to select it. Drag it to move it, drag an end or corner to resize it. The bar over the chart sets the colour, thickness, line style, extension and exact price (horizontal line), and locks, copies or deletes it; right-click has the last three too. **Del** deletes, **Ctrl+Z / Ctrl+Y** undo and redo (also Clear all).
+- **Magnet** (on by default) snaps to a candle's open, high, low or close when you are close to it; hold **Ctrl** to switch it for one point.
+- Drawings are kept per symbol in the browser (and in your account on the hosted site) and stay at the same time and price on every timeframe. For a point outside the loaded candles its place is worked out from the trading calendar, so it can be a few candles off around half days or missing candles.
+- The indicator list starts in the chart's top left corner (under the Ripster trend badge while that shows).
+- **Cursor:** the cross moves freely, a strip over the chart shows open, high, low, close, change and volume of the candle under it, and the Volume, RSI and MACD panels show the same candles as the chart and carry the vertical line. Your zoom and scroll now stay put when a new candle arrives; **Fit** (by the price scale) shows everything again.
+- Code: `src/utils/drawings.ts` (storage, time mapping), `src/plugins/userDrawings.ts` (painting, hit test), `src/components/drawingController.ts` (mouse, touch, keys), `DrawingBar.tsx`, `ChartReadout.tsx`.
+
+### Side menu (update)
 - The side menu groups (Chart, Drawing, Views) fold up and remember it. **Auto Fibonacci** moved into the Indicators panel.
 - Pine: `request.security` periods newer than the loaded candles (today's day, this week) are built from the chart's own candles, so Daily pivots no longer come out `NaN`; script history is fetched from Yahoo and retried if it fails.
 - The legend (indicator list) sits at the top of the chart now that the toolbar is hidden.

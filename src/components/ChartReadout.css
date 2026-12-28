@@ -1,0 +1,9 @@
+.chart-readout {
+  flex: none; display: flex; align-items: center; gap: 11px; height: 24px; padding: 0 10px; overflow: hidden; white-space: nowrap;
+  font-size: calc(12px * var(--fs)); font-variant-numeric: tabular-nums; color: var(--muted); background: var(--bg2); border-bottom: 1px solid var(--line);
+}
+.chart-readout b { font-weight: 600; color: var(--text); }
+.chart-readout b.up { color: var(--up); }
+.chart-readout b.down { color: var(--down); }
+.cr-time { color: var(--text2); }
+@media (max-width: 900px) { .chart-readout { gap: 7px; padding: 0 8px; font-size: calc(11px * var(--fs)); } .cr-time { display: none; } }

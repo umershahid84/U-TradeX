@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { SidebarTab, TAB_META } from './SidebarTabs';
 import { Icon } from './Icon';
+import { DRAWING_TOOLS, MAGNET_HINT, toolIcon } from './DrawingTools';
 import type { ChartUiCommand, ChartUiState } from './TradingChart';
 import './LeftNav.css';
 
@@ -22,14 +23,6 @@ const CHART_TOOLS: { id: ChartUiCommand['id']; icon: string; label: string; hint
   { id: 'plan', icon: 'plan', label: 'Trade plan', hint: 'Drag entry, stop and target' },
   { id: 'autoplan', icon: 'autoplan', label: 'Auto plan', hint: 'Entry, stop and targets from the EMA clouds' },
   { id: 'politicians', icon: 'politicians', label: 'Congress marks', hint: 'Congress trades marked on the chart' },
-];
-
-const DRAW_TOOLS: { id: ChartUiCommand['id']; tool: string; icon: string; label: string; hint: string }[] = [
-  { id: 'tool:none', tool: 'none', icon: 'cursor', label: 'Cursor', hint: 'Normal cursor (stop drawing)' },
-  { id: 'tool:trendline', tool: 'trendline', icon: 'trendline', label: 'Trend line', hint: 'Click two points on the chart' },
-  { id: 'tool:horizontal', tool: 'horizontal', icon: 'horizontal', label: 'Horizontal line', hint: 'Click a price' },
-  { id: 'tool:rectangle', tool: 'rectangle', icon: 'rectangle', label: 'Rectangle', hint: 'Click two corners' },
-  { id: 'tool:fibonacci', tool: 'fibonacci', icon: 'fibonacci', label: 'Fib retracement', hint: 'Draw a Fibonacci between two points' },
 ];
 
 const VIEW_GROUPS: { id: string; label: string; tabs: SidebarTab[] }[] = [
@@ -118,8 +111,10 @@ export const LeftNav: React.FC<Props> = ({ active, onSelect, airGapAlerts, onOpe
       </div>}
       {head('draw', 'Draw')}
       {open('draw') && <div className="ln-draw">
-        {DRAW_TOOLS.map((t) => tool(`draw-${t.id}`, t.icon, `${t.label}: ${t.hint}`, (chartUi?.tool ?? 'none') === t.tool, () => onChartTool(t.id)))}
-        {tool('draw-undo', 'undo', 'Undo the last drawing', false, () => onChartTool('undo'))}
+        {DRAWING_TOOLS.map((t) => tool(`draw-${t.id}`, toolIcon(t.id), `${t.label}: ${t.hint}`, (chartUi?.tool ?? 'none') === t.id, () => onChartTool(`tool:${t.id}`)))}
+        {tool('draw-magnet', 'magnet', MAGNET_HINT, !!chartUi?.magnet, () => onChartTool('magnet'))}
+        {tool('draw-undo', 'undo', 'Undo (Ctrl+Z)', false, () => onChartTool('undo'))}
+        {tool('draw-redo', 'redo', 'Redo (Ctrl+Y)', false, () => onChartTool('redo'))}
         {tool('draw-clear', 'trash', 'Clear all drawings', false, () => onChartTool('clear'))}
       </div>}
     </nav>

@@ -45,14 +45,6 @@ export const ChartLegend: React.FC<Props> = ({ items }) => {
 
   return (
     <div className="chart-legend">
-      <button
-        type="button"
-        className="legend-collapse"
-        onClick={toggle}
-        title={collapsed ? 'Show the indicator list' : 'Hide the indicator list (the indicators stay on the chart)'}
-      >
-        {collapsed ? `▼ ${items.length} indicator${items.length > 1 ? 's' : ''}` : '▲'}
-      </button>
       {!collapsed && (
         <ul>
           {items.map((it) => (
@@ -73,6 +65,14 @@ export const ChartLegend: React.FC<Props> = ({ items }) => {
           ))}
         </ul>
       )}
+      <button
+        type="button"
+        className="legend-collapse"
+        onClick={toggle}
+        title={collapsed ? 'Show the indicator list' : 'Hide the indicator list (the indicators stay on the chart)'}
+      >
+        {collapsed ? `▼ ${items.length} indicator${items.length > 1 ? 's' : ''}` : '▲'}
+      </button>
     </div>
   );
 };
