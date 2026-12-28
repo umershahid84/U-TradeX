@@ -1,6 +1,6 @@
 import { sourceLabel } from '../services/realMarketData';
 import React, { useCallback, useMemo, useState } from 'react';
-import { AirGapSetup, CurlSetup } from '../utils/airGap';
+import { AirGapSetup, CurlSetup, TREND_HINT, trendNote } from '../utils/airGap';
 import { RUSSELL_3000, UNIVERSES, listNote, parseSymbolList } from '../utils/universes';
 import { GapAlert, GapSettings } from '../hooks/useAirGapScanner';
 import { playAlert, enableSound } from '../utils/alertSound';
@@ -61,7 +61,7 @@ const Row: React.FC<{ s: AirGapSetup; rank?: number; active: boolean; onSelect: 
         {s.reach !== null && <b className={s.reach >= 1 ? 'up' : 'down'}> {s.reach >= 1 ? '✓ covers' : '✗ short'}</b>}
       </span>
       <span className={`ag-src ${s.source}`} title={s.source === 'yahoo' ? 'Candles from Yahoo (can be delayed)' : `Candles from ${sourceLabel(s.source)}`}>{s.source === 'yahoo' ? 'Yahoo' : `${sourceLabel(s.source)} live`}</span>
-      {!s.aligned && <span className="ag-warn">against trend</span>}
+      {trendNote(s) && <span className="ag-warn" title={TREND_HINT}>{trendNote(s)!.full}</span>}
     </div>
   </button>
   <button type="button" className="ag-card-btn" onClick={onCard} title={`Copy or download the ${s.symbol} idea as a card`} aria-label={`${s.symbol} card`}>🖼</button>

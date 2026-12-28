@@ -114,7 +114,7 @@ export function useAirGapScanner({ watchlist, onAlert }: Options) {
   onAlertRef.current = onAlert;
   const watchRef = useRef(watchlist);
   watchRef.current = watchlist;
-  const daily = useRef(new Map<string, { day: string; value: number | null }>());
+  const daily = useRef(new Map<string, { day: string; value: number | null; at: number }>());
   const seen = useRef(new Set<string>(loadSeen()));
   const live = useRef<Record<string, AirGapSetup>>({});
 
@@ -181,6 +181,8 @@ export function useAirGapScanner({ watchlist, onAlert }: Options) {
       curlSeen.current.delete(`${symbol}|up`);
       curlSeen.current.delete(`${symbol}|down`);
     }
+    // a range that could not be loaded is asked for again after a few minutes, not only tomorrow
+    if (d && d.value === null && Date.now() - d.at > 3 * 60_000) d = undefined;
     // most symbols have no air gap at all: the day's usual range is only fetched for the ones that do
     if ((!d || d.day !== day) && !findAirGap(symbol, bars, null, {}, source)) return null;
     if (!d || d.day !== day) {
@@ -190,7 +192,7 @@ export function useAirGapScanner({ watchlist, onAlert }: Options) {
       } catch {
         /* the gap still works without it */
       }
-      d = { day, value };
+      d = { day, value, at: Date.now() };
       daily.current.set(symbol, d);
     }
     return findAirGap(symbol, bars, d.value, {}, source);

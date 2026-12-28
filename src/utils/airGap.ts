@@ -86,10 +86,21 @@ export interface AirGapOpts {
 }
 export const DEFAULT_GAP_OPTS: AirGapOpts = { freshBars: 6 };
 
+/** How much of the move the day's range is taken to cover when the usual range is not known */
+const UNKNOWN_REACH = 0.5;
+
+/** What the 34/50 cloud says when it disagrees with the idea; null when it agrees */
+export const trendNote = (s: Pick<AirGapSetup, 'side' | 'aligned'>): { full: string; short: string } | null =>
+  s.aligned ? null
+    : s.side === 'short' ? { full: 'pullback: larger trend is up', short: 'larger trend is up' }
+      : { full: 'bounce: larger trend is down', short: 'larger trend is down' };
+export const TREND_HINT = 'The 5/12 EMA cloud is on the other side of the 34/50 cloud, so this idea goes against the larger trend of these candles. It ranks lower.';
+
 /**
  * The air gap in front of a symbol, if there is one: the direction follows where price sits against its fast (5/12)
  * cloud (above: long, below: short; inside it, the trend between the fast and slow clouds), and the target is the near
- * edge of the next cloud that way. Returns null when no cloud lies ahead or there is too little history.
+ * edge of the next cloud that way. Returns null when no cloud lies ahead, when a slower cloud already covers the start of the
+ * move (price is inside it, or it overlaps the fast cloud's edge: there is no empty space), or when there is too little history.
  */
 export const findAirGap = (symbol: string, bars: ChartData[], dailyAtr: number | null, opts: Partial<AirGapOpts> = {}, source: DataSource = 'yahoo'): AirGapSetup | null => {
   const o = { ...DEFAULT_GAP_OPTS, ...opts };
@@ -122,15 +133,19 @@ export const findAirGap = (symbol: string, bars: ChartData[], dailyAtr: number |
   const side: 'long' | 'short' = above ? 'long' : below ? 'short' : bullBias ? 'long' : 'short';
   const long = side === 'long';
 
-  // the next cloud ahead of price in that direction (never the fast cloud itself)
+  const gapFrom = long ? Math.max(price, fast.top) : Math.min(price, fast.bottom);
+  // the first cloud price has not fully passed in that direction (never the fast cloud itself)
   const ahead = clouds
-    .filter((c) => c.idx !== 0 && (long ? c.bottom > Math.max(price, fast.top) : c.top < Math.min(price, fast.bottom)))
+    .filter((c) => c.idx !== 0 && (long ? c.top > gapFrom : c.bottom < gapFrom))
     .sort((x, y) => (long ? x.bottom - y.bottom : y.top - x.top))[0];
   if (!ahead) return null;
+  // it already covers the edge the move starts from: it is in the way, there is no gap
+  if (long ? ahead.bottom <= fast.top : ahead.top >= fast.bottom) return null;
   const target = long ? ahead.bottom : ahead.top;
   const targetLabel = `${long ? ahead.bottomLen : ahead.topLen} EMA`;
-  const room = Math.abs(target - price);
-  const gapFrom = long ? Math.max(price, fast.top) : Math.min(price, fast.bottom);
+  // price inside that cloud has crossed the gap and reached the target
+  const reached = long ? price >= target : price <= target;
+  const room = reached ? 0 : Math.abs(target - price);
 
   // when price last closed through the fast cloud's edge in this direction
   const fTop = ema(CLOUD_PAIRS[0].a), fBot = ema(CLOUD_PAIRS[0].b);
@@ -149,7 +164,8 @@ export const findAirGap = (symbol: string, bars: ChartData[], dailyAtr: number |
   if (breakIdx >= 0 && stillOut) state = n - 1 - breakIdx < o.freshBars ? 'entry' : 'running';
   else if (stillOut) state = 'running';
   // target reached since the break
-  if (breakIdx >= 0) {
+  if (reached) state = 'target';
+  else if (breakIdx >= 0) {
     for (let i = breakIdx; i < n; i++) if (long ? bars[i].high >= target : bars[i].low <= target) { state = 'target'; break; }
   }
 
@@ -168,11 +184,11 @@ export const findAirGap = (symbol: string, bars: ChartData[], dailyAtr: number |
   const risk = Math.max(Math.abs(price - stopPx), atr * 0.05);
   const rr = room / risk;
 
-  // ranking: more room (in ATRs) is better, but only as far as the day's range can cover it
+  // ranking: more room (in ATRs) is better, but only as far as the day's range can cover it; not knowing counts as covering half
   const weight = state === 'entry' ? 1.25 : state === 'running' ? 1 : state === 'setup' ? 0.7 : 0;
   // room, risk and agreement: a setup with a poor reward:risk ranks lower (0.8x) and a good one higher (up to 1.2x)
   const rrFactor = Math.max(0.8, Math.min(1.2, 0.8 + 0.1 * rr));
-  const score = Math.min(roomAtr, 8) * Math.min(1, reach ?? 1) * weight * (aligned ? 1.1 : 0.85) * rrFactor;
+  const score = Math.min(roomAtr, 8) * Math.min(1, reach ?? UNKNOWN_REACH) * weight * (aligned ? 1.1 : 0.85) * rrFactor;
 
   return {
     symbol, side, price, atr, dailyAtr, atrLeft,

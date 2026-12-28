@@ -1,6 +1,6 @@
 import { sourceLabel } from '../services/realMarketData';
 import type { GapAlert } from '../hooks/useAirGapScanner';
-import type { AirGapSetup, CurlSetup } from './airGap';
+import { trendNote, type AirGapSetup, type CurlSetup } from './airGap';
 import { ScanTf, asOfText, scanTf } from './airGapTimeframes';
 import { CARD_H, CARD_W, drawLogo, roundRect } from './pnlCard';
 
@@ -88,7 +88,10 @@ export function renderAirGapCard(d: AirGapCardData, opts: { theme: 'dark' | 'lig
     chip(s.state === 'setup' ? 'FORMING' : s.state.toUpperCase(), 192);
     chip(tf, 192);
     if (d.rank) chip(`#${d.rank} · ${d.list}`, 192);
-    if (!s.aligned) chip('against trend', 192, 'rgba(255,179,0,0.22)', dark ? AMBER : '#8a5a00');
+    const note = trendNote(s);
+    ctx.font = `700 21px ${FONT}`;
+    // the longer wording when the row has space for it
+    if (note) chip(cx + ctx.measureText(note.full).width + 30 <= CARD_W - 40 ? note.full : note.short, 192, 'rgba(255,179,0,0.22)', dark ? AMBER : '#8a5a00');
 
     const box = (i: number, label: string, value: string, note: string, color: string) => {
       const bw = 344, x = 64 + i * (bw + 20);
@@ -130,7 +133,7 @@ export function renderAirGapCard(d: AirGapCardData, opts: { theme: 'dark' | 'lig
       put(a.toUpperCase(), x, 510, 17, 600, sub);
       put(b, x, 546, 30, 700, text);
     });
-    put(`Empty space ${long ? 'up' : 'down'} to the ${s.targetLabel}: no EMA cloud in the way.`, 64, 596, 22, 500, text);
+    put(s.state === 'target' ? `Price has reached the ${s.targetLabel}.` : `Empty space ${long ? 'up' : 'down'} to the ${s.targetLabel}: no EMA cloud in the way.`, 64, 596, 22, 500, text);
     put(`Candles as of ${asOfText(s.asOf, d.tf)} · ${sourceLabel(s.source)}`, 64, 626, 18, 500, sub);
     put(footer, 64, H - 20, 16, 500, sub);
     return canvas;

@@ -1,6 +1,6 @@
 import { sourceLabel } from '../services/realMarketData';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AirGapSetup, CurlSetup } from '../utils/airGap';
+import { AirGapSetup, CurlSetup, TREND_HINT, trendNote } from '../utils/airGap';
 import { UNIVERSES, listNote } from '../utils/universes';
 import { GapAlert, GapSettings } from '../hooks/useAirGapScanner';
 import { enableSound, playAlert } from '../utils/alertSound';
@@ -80,7 +80,7 @@ const Card: React.FC<{ s: AirGapSetup; n: number; onSelect: (sym: string) => voi
         <button type="button" className="agd-sym" onClick={() => onSelect(s.symbol)} title="Open the chart">{s.symbol}</button>
         <span className={`agd-pill ${s.side}`}>{long ? '▲ BULLISH' : '▼ BEARISH'}</span>
         <span className={`agd-pill state ${s.state}`}>{s.state.toUpperCase()}</span>
-        {!s.aligned && <span className="agd-pill warn">against trend</span>}
+        {trendNote(s) && <span className="agd-pill warn" title={TREND_HINT}>{trendNote(s)!.full}</span>}
         <span className={`agd-src ${s.source}`}>{s.source === 'yahoo' ? 'Yahoo' : `${sourceLabel(s.source)} live`}</span>
         <button type="button" className="agd-cardbtn" onClick={onCard} title={`Copy or download the ${s.symbol} idea as a card`}>🖼 Card</button>
       </div>
@@ -427,7 +427,7 @@ export const AirGapDashboard: React.FC<Props> = ({ settings, update, ranked, set
                     <tr key={s.symbol} onClick={() => onSelect(s.symbol)}>
                       <td>{i + 1}</td>
                       <td><b>{s.symbol}</b></td>
-                      <td className={s.side === 'long' ? 'up' : 'down'}>{s.side === 'long' ? '▲ long' : '▼ short'}{!s.aligned ? ' ·' : ''}{!s.aligned && <em> vs trend</em>}</td>
+                      <td className={s.side === 'long' ? 'up' : 'down'}>{s.side === 'long' ? '▲ long' : '▼ short'}{trendNote(s) && <em title={TREND_HINT}> · {trendNote(s)!.short}</em>}</td>
                       <td>{s.state}</td>
                       <td>${money(s.price)}</td>
                       <td>${money(s.entry)}</td>
