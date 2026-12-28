@@ -43,6 +43,8 @@ A free Supabase project is paused after a period without use; open its dashboard
 4. **Data > Schwab login & keys**: enter the key and secret of **your own** app from developer.schwab.com (its callback URL must be `https://127.0.0.1:8182/callback`)
    and log in. Schwab ends a login after about 7 days; the **Data** button counts down. Moomoo is found by itself while OpenD is running.
 5. Keep the bridge window open while you use the site.
+   On Windows there is also a version without a window (**No window: start it with Windows** in the same dialog). It starts when you sign in to Windows and
+   puts **U-TradeX data bridge** in the Start menu: open that for a pairing code, to stop it, or to switch it off. After a new version, download the file again.
 
 **Phones and Safari** cannot reach the bridge. Your account, settings and saved backtests open there, but without live prices.
 

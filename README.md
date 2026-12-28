@@ -866,7 +866,7 @@ The app can be put on Vercel with sign-in: every user has their own paper accoun
 own prices through a small data bridge on their own computer (their Schwab developer app or Moomoo). Schwab keys never leave that computer.
 Setup guide: [docs/HOSTING.md](docs/HOSTING.md). Without the two Supabase settings the app runs as before, without accounts.
 
-- `local/bridge.ts`: the data bridge; `npm run build` packs it into `dist/bridge/` · `local/apiRouter.ts`: the `/api` it shares with `npm run dev`
+- `local/bridge.ts`: the data bridge (`--start`, `--stop`, `--code` run it in the background; `local/bridgeControl.ts` also starts it with Windows); `npm run build` packs it into `dist/bridge/` · `local/apiRouter.ts`: the `/api` it shares with `npm run dev`
 - `src/cloud/`: sign-in, saving to the account, pairing · `supabase/schema.sql`: tables and access rules
 
 ## Look and text size

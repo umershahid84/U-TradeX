@@ -10,6 +10,7 @@ import http from 'node:http'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
+import { bridgeStatus, keepRunning, manage, startBackground, stopBridge, writeControl } from './bridgeControl'
 import { createLocalApi, readBody, sendJson } from './apiRouter'
 import { MoomooQuoteClient, type MoomooConfig } from './moomoo'
 import { createPoliticiansRoute } from './politicians'
@@ -25,7 +26,7 @@ const TOO_MANY = 5
 const LOCK_MS = 60_000
 
 interface Saved { pairings: { hash: string; origin: string; at: number }[]; alphaKey?: string }
-export interface BridgeOptions { port?: number; dir?: string; origins: string[]; opend?: { host: string; port: number }; log?: (s: string) => void; callback?: boolean }
+export interface BridgeOptions { port?: number; dir?: string; origins: string[]; opend?: { host: string; port: number }; log?: (s: string) => void; callback?: boolean; background?: boolean; onStop?: () => void }
 
 const sha = (s: string) => crypto.createHash('sha256').update(s).digest('hex')
 const same = (a: string, b: string) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b))
@@ -80,7 +81,10 @@ export async function startBridge(o: BridgeOptions) {
   let code = newCode()
   let wrong = 0
   let lockedUntil = 0
-  const announce = () => log(`\n  Pairing code:  ${showCode(code)}\n`)
+  // in the background there is no window: the menu asks for the code instead, and it stays out of the log file
+  const announce = () => o.background || log(`\n  Pairing code:  ${showCode(code)}\n`)
+
+  const controlKey = crypto.randomBytes(32).toString('base64url')
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -88,6 +92,16 @@ export async function startBridge(o: BridgeOptions) {
       if (req.headers.host !== `${HOST}:${port}` && req.headers.host !== `localhost:${port}`) return sendJson(res, 403, { error: 'Wrong host' })
       const origin = req.headers.origin
       const url = new URL(req.url ?? '/', `http://${HOST}`)
+      // this user's own bridge menu (bridgeControl.ts): needs the key from control.json, and a browser's page can never get here
+      if (!origin && req.method === 'POST' && url.pathname.startsWith('/local/')) {
+        if (!same(sha(/^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? ''), sha(controlKey))) return sendJson(res, 403, { error: 'Not allowed' })
+        if (url.pathname === '/local/code') return sendJson(res, 200, { code: showCode(code) })
+        if (url.pathname === '/local/stop') {
+          sendJson(res, 200, { ok: true })
+          setTimeout(() => o.onStop?.(), 50)
+          return
+        }
+      }
       if (!origin && url.pathname === '/') {
         res.setHeader('Content-Type', 'text/plain; charset=utf-8')
         res.end(`U-TradeX data bridge ${version} is running. Go back to ${o.origins[0]} and enter the pairing code from its window.`)
@@ -162,8 +176,9 @@ export async function startBridge(o: BridgeOptions) {
     }
   })
   await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(port, HOST, resolve) })
+  writeControl(dir, { port, key: controlKey, background: !!o.background, version })
   log(`U-TradeX data bridge ${version}, for ${o.origins.join(', ')}`)
-  log(`Keep this window open while you use the site. Your keys are kept in ${dir}.`)
+  log(`${o.background ? '' : 'Keep this window open while you use the site. '}Your keys are kept in ${dir}.`)
   announce()
   return {
     code: () => code,
@@ -177,12 +192,26 @@ const main = async () => {
   const built = typeof __SITE_ORIGINS__ === 'undefined' ? [] : __SITE_ORIGINS__
   const origins = [...new Set([...all('--origin').map((x) => new URL(x).origin), ...built])]
   if (!origins.length) throw new Error('Say which site this is for: --origin https://your-site.vercel.app')
-  await startBridge({ origins })
+  const dir = path.join(os.homedir(), '.u-tradex')
+  const port = 8181
+  const pass = all('--origin').flatMap((x) => ['--origin', x])
+  if (args.includes('--manage') || args.includes('--menu')) return manage(dir, port, typeof __BRIDGE_VERSION__ === 'string' ? __BRIDGE_VERSION__ : 'dev', pass, args.includes('--manage'))
+  if (args.includes('--start')) return startBackground(dir, port, pass)
+  if (args.includes('--stop')) return void console.log((await stopBridge(dir, port)) ? 'Stopped.' : 'It was not running.')
+  if (args.includes('--code')) {
+    const s = await bridgeStatus(dir, port)
+    return void console.log(s.state === 'ours' ? `Pairing code:  ${s.code}` : 'The data bridge is not running.')
+  }
+  const background = args.includes('--background')
+  const running = await startBridge({ origins, background, onStop: () => { running.close(); console.log('Stopped.'); process.exit(0) } })
+  if (background) keepRunning(dir, pass, running.close)
 }
 
 if (process.env.BRIDGE_TEST !== '1') {
-  main().catch((e) => {
-    console.error(e?.code === 'EADDRINUSE' ? 'The data bridge is already running in another window (port 8181 is in use).' : e)
-    process.exitCode = 1
+  main().then(() => {
+    if (process.argv.some((a) => a === '--manage' || a === '--menu' || a === '--start')) process.exit(0)
+  }).catch((e) => {
+    console.error(e?.code === 'EADDRINUSE' ? 'The data bridge is already running, in another window or in the background (port 8181 is in use).' : e instanceof Error ? e.message : e)
+    process.exit(1)
   })
 }

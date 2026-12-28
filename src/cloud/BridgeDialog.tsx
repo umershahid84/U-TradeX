@@ -31,6 +31,14 @@ export const useBridgeWatch = () => {
   return state;
 };
 
+const BACKGROUND = (
+  <details className="br-bg">
+    <summary>No window: start it with Windows</summary>
+    <p className="sch-help">This file runs the bridge in the background and starts it each time you sign in to Windows. It opens a small menu with the pairing code. Find the menu again in the Start menu as <b>U-TradeX data bridge</b>, to see a new code, stop it or switch it off.</p>
+    <a className="sch-login br-get" href="/bridge/U-TradeX-bridge-background.bat" download>Download background version</a>
+  </details>
+);
+
 export const BridgeDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const state = useBridge();
   const [code, setCode] = useState('');
@@ -83,6 +91,7 @@ export const BridgeDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => 
               <button type="button" className="sch-primary" disabled={busy || !alpha.trim()} onClick={() => void run(async () => { setHasAlpha((await bridgeSettings({ alphaKey: alpha })).alphaKey); setAlpha(''); }, 'Saved on this computer.')}>Save key</button>
               <button type="button" className="sch-ghost" disabled={busy} onClick={() => void run(unpairBridge)}>Disconnect this browser</button>
             </div>
+            {WINDOWS && !old && BACKGROUND}
           </>
         ) : null}
 
@@ -101,12 +110,13 @@ export const BridgeDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => 
               </>
             )}
             <p className="sch-help">Keep its window open while you use U-TradeX.</p>
+            {WINDOWS && BACKGROUND}
           </>
         )}
         {!PHONE && !SAFARI && state !== 'ready' && (
           <>
             <h4>2. Enter the pairing code</h4>
-            <p className="sch-help">{state === 'unpaired' ? 'The bridge is running. Type the code shown in its window.' : 'Waiting for the bridge… If your browser asks to let this site reach devices or apps on your computer or local network, choose Allow.'}</p>
+            <p className="sch-help">{state === 'unpaired' ? 'The bridge is running. Type the code shown in its window or menu.' : 'Waiting for the bridge… If your browser asks to let this site reach devices or apps on your computer or local network, choose Allow.'}</p>
             <form className="br-code" onSubmit={(e) => { e.preventDefault(); void run(() => pairBridge(code)); }}>
               <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="ABCD-EFGH" aria-label="Pairing code" autoComplete="off" spellCheck={false} maxLength={12} />
               <button type="submit" className="sch-primary" disabled={busy || state !== 'unpaired' || code.trim().length < 8}>Connect</button>

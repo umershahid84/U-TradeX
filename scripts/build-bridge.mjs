@@ -25,7 +25,7 @@ fs.rmSync('dist/bridge', { recursive: true, force: true })
 fs.mkdirSync('dist/bridge', { recursive: true })
 fs.writeFileSync(`dist/bridge/${name}`, await bundle(version))
 fs.writeFileSync('dist/bridge/version.json', JSON.stringify({ version, file: name }))
-fs.writeFileSync('dist/bridge/U-TradeX-bridge.bat', `@echo off
+const starter = (run) => `@echo off
 title U-TradeX data bridge
 set "DIR=%USERPROFILE%\\.u-tradex"
 set "APP=%DIR%\\${name}"
@@ -47,9 +47,9 @@ if not exist "%APP%" (
   )
   move /y "%APP%.part" "%APP%" >nul
 )
-node "%APP%"
-echo.
-echo The data bridge has stopped.
-pause
-`.replace(/\n/g, '\r\n'))
+${run}
+`.replace(/\n/g, '\r\n')
+fs.writeFileSync('dist/bridge/U-TradeX-bridge.bat', starter('node "%APP%"\necho.\necho The data bridge has stopped.\npause'))
+// the same program without a window, started at sign-in
+fs.writeFileSync('dist/bridge/U-TradeX-bridge-background.bat', starter('node "%APP%" --manage\nif errorlevel 1 pause'))
 console.log(`bridge ${version} for ${origins.join(', ')}`)

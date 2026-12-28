@@ -46,3 +46,5 @@
 .bt-run button:first-child { flex: 1; min-width: 0; }
 .bt-run button:hover { color: var(--accent); }
 .bt-run small { display: block; color: var(--muted); }
+
+.br-bg { margin: 10px 0; } .br-bg summary { cursor: pointer; color: var(--accent); font-size: calc(13px * var(--fs)); }
