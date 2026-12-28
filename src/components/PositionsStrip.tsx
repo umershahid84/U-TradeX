@@ -43,6 +43,8 @@ export const PositionsStrip: React.FC<PositionsStripProps> = ({
   const open = opened || page;
   const [tab, setTab] = useState<Tab>('positions');
   const [card, setCard] = useState<PnLCardData | null>(null);
+  // phones ask before closing a whole position; what is asked about is looked up again on every price, so the box stays live
+  const [asking, setAsking] = useState<{ kind: 'stock' | 'option'; key: string; at: number } | null>(null);
   // Orders and Closed can be narrowed to today, this week, month, six months or year (New York calendar)
   const [range, setRange] = useState<RangeId>('all');
 
@@ -69,6 +71,20 @@ export const PositionsStrip: React.FC<PositionsStripProps> = ({
   const pending = allOrders.filter((o) => o.status === 'pending').length;
   const stockPnl = account.positions.reduce((s, p) => s + p.pnl, 0);
   const optionPnl = optionRows.reduce((s, r) => s + r.pnl, 0);
+
+  const ask = (() => {
+    if (!asking) return null;
+    if (asking.kind === 'stock') {
+      const p = account.positions.find((x) => x.symbol === asking.key);
+      if (!p) return null;
+      const n = Math.abs(p.quantity), verb = p.quantity < 0 ? 'Cover' : 'Sell';
+      return { verb, what: `${n} ${p.symbol} share${n === 1 ? '' : 's'}`, price: p.currentPrice, pnl: p.pnl, go: () => onClosePosition(p.symbol, p.quantity, p.currentPrice) };
+    }
+    const i = optionRows.findIndex((x) => optionKey(x.o) === asking.key);
+    if (i < 0) return null;
+    const { o, pnl } = optionRows[i];
+    return { verb: 'Sell', what: `${o.quantity} ${o.symbol} $${o.strike} ${o.type.toUpperCase()} contract${o.quantity === 1 ? '' : 's'}`, price: o.currentPremium ?? o.premium, pnl, go: () => onSellOption(i, o.quantity) };
+  })();
 
   const tabs: { id: Tab; label: string; count: number }[] = [
     { id: 'positions', label: 'Positions', count: account.positions.length },
@@ -111,6 +127,23 @@ export const PositionsStrip: React.FC<PositionsStripProps> = ({
           📊 Daily P&amp;L card
         </button>
       </div>
+      {ask && (
+        <div className="ps-ask-back" onClick={() => setAsking(null)}>
+          <div className="ps-ask" role="alertdialog" aria-modal="true" aria-label={`${ask.verb} ${ask.what}?`} onClick={(e) => e.stopPropagation()}>
+            <h3>{ask.verb} {ask.what}?</h3>
+            <p>At about <b>{money(ask.price)}</b>, for a {ask.pnl >= 0 ? 'profit' : 'loss'} of <b className={ask.pnl >= 0 ? 'up' : 'down'}>{money(Math.abs(ask.pnl))}</b>.</p>
+            <div>
+              <button type="button" autoFocus onClick={() => setAsking(null)}>Keep it</button>
+              <button type="button" className="go" onClick={() => {
+                // the second tap of a double tap is not an answer
+                if (Date.now() - (asking?.at ?? 0) < 500) return;
+                setAsking(null);
+                ask.go();
+              }}>{ask.verb} all</button>
+            </div>
+          </div>
+        </div>
+      )}
       {card && <PnLCardDialog data={card} onClose={() => setCard(null)} />}
 
       {open && (
@@ -137,7 +170,7 @@ export const PositionsStrip: React.FC<PositionsStripProps> = ({
                         {Math.abs(p.quantity) > 1 && (
                           <><SellMenu label={p.quantity < 0 ? 'Cover' : 'Sell'} quantity={Math.abs(p.quantity)} onSell={(q) => onClosePosition(p.symbol, p.quantity < 0 ? -q : q, p.currentPrice)} />{' '}</>
                         )}
-                        <button type="button" className="ps-action" title={p.quantity < 0 ? 'Buy back the whole short at the current price' : 'Sell the whole position at the current price'} onClick={() => onClosePosition(p.symbol, p.quantity, p.currentPrice)}>
+                        <button type="button" className="ps-action" title={p.quantity < 0 ? 'Buy back the whole short at the current price' : 'Sell the whole position at the current price'} onClick={() => (page ? setAsking({ kind: 'stock', key: p.symbol, at: Date.now() }) : onClosePosition(p.symbol, p.quantity, p.currentPrice))}>
                           {p.quantity < 0 ? 'Cover all' : 'Sell all'}
                         </button>
                         {p.quantity > 0 && <>{' '}<BuyMenu quantity={p.quantity} price={p.currentPrice} unit={1} onBuy={(q) => onBuyMore(p.symbol, q, p.currentPrice)} /></>}
@@ -176,7 +209,7 @@ export const PositionsStrip: React.FC<PositionsStripProps> = ({
                       <td data-actions="" className="ps-sell-cell">
                         <button type="button" className="ps-action" title="P&L card to download or share" onClick={() => setCard(optionCard(o))}>📤<span className="ps-word"> P&amp;L card</span></button>{' '}
                         {o.quantity > 1 && <><SellMenu quantity={o.quantity} onSell={(q) => onSellOption(i, q)} />{' '}</>}
-                        <button type="button" className="ps-action" title={`Sell ${o.quantity > 1 ? 'all ' + o.quantity + ' contracts' : 'the contract'} at the estimated value`} onClick={() => onSellOption(i, o.quantity)}>
+                        <button type="button" className="ps-action" title={`Sell ${o.quantity > 1 ? 'all ' + o.quantity + ' contracts' : 'the contract'} at the estimated value`} onClick={() => (page ? setAsking({ kind: 'option', key: optionKey(o), at: Date.now() }) : onSellOption(i, o.quantity))}>
                           Sell{o.quantity > 1 ? ' all' : ''}
                         </button>{' '}
                         <ExitMenu price={o.currentPremium ?? o.premium} paid={o.premium} takeProfit={o.takeProfit} stopLoss={o.stopLoss} onSet={(tp, sl) => onOptionLevels(optionKey(o), tp, sl)} />{' '}
