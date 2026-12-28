@@ -205,9 +205,9 @@ export const AirGaps: React.FC<Props> = ({ settings, update, ranked, setupCount,
       <div className="ag-note">
         Air gap: empty space between two EMA clouds (5/12, 34/50, 72/89, 180/200). When price is on the far side of its own cloud and
         the next cloud is far away, nothing stands in the way, and that cloud's near edge is the target. Ranked by room (in ATRs) and
-        how much of the day's usual range is left. Lists come from Moomoo when it is connected. Candles: a full pass reads your data source once for every
-        symbol; the best candidates are then re-read from Moomoo's live candles (a limited number at a time, so your live
-        prices are not starved). Each row says which it used. A pass over the Nasdaq 100 and S&amp;P 500 takes a minute or two. A rule-based screen, not a prediction or advice.
+        how much of the day's usual range is left. The full lists are built in; Moomoo's own are used when it has them. With Schwab, a full pass takes roughly 6 to 10 minutes for
+        the Nasdaq 100 + S&P 500 and 30 to 60 for the Russell 3000, because Schwab limits requests per minute. The largest companies come first and the best candidates
+        are re-read along the way. A rule-based screen, not a prediction or advice.
       </div>
     </div>
   );
