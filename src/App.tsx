@@ -189,6 +189,10 @@ const loadTab = (): SidebarTab => {
   return (TAB_IDS as string[]).includes(saved) ? (saved as SidebarTab) : 'watchlist';
 };
 
+// the phone's bottom bar slides sideways: the views used most come first
+const NAV_FIRST: SidebarTab[] = ['trade', 'options', 'watchlist'];
+const NAV_ORDER: SidebarTab[] = [...NAV_FIRST, ...TAB_META.map((t) => t.id).filter((id) => !NAV_FIRST.includes(id))];
+
 function App() {
   const [symbol, setSymbol] = useState(() => {
     return getStorageValue('lastViewedSymbol', 'AAPL');
@@ -243,7 +247,13 @@ function App() {
   const isMobile = useIsMobile();
   const [tab, setTab] = useState<SidebarTab>(loadTab);
   // Phones show either the chart or one tab at a time, switched from the bottom bar
-  const [mobileView, setMobileView] = useState<'chart' | SidebarTab>('chart');
+  const [mobileView, setMobileView] = useState<'chart' | 'positions' | SidebarTab>('chart');
+  const navRef = useRef<HTMLElement>(null);
+  // slide the phone's bottom bar so the open view is in sight
+  useEffect(() => {
+    const bar = navRef.current, btn = bar?.querySelector<HTMLElement>('button.active');
+    if (bar && btn) bar.scrollTo({ left: btn.offsetLeft - (bar.clientWidth - btn.offsetWidth) / 2, behavior: 'smooth' });
+  }, [mobileView]);
   const [stripOpen, setStripOpen] = useState(() => getStorageValue('positionsStripOpen', 'false') === 'true');
   const [showRightSidebar, setShowRightSidebar] = useState(() => {
     return getStorageValue('showRightSidebar', 'true') !== 'false';
@@ -782,7 +792,7 @@ function App() {
   };
 
   // On phones the bottom bar picks the view; on desktop the sidebar tabs do
-  const activeTab: SidebarTab = isMobile && mobileView !== 'chart' ? mobileView : tab;
+  const activeTab: SidebarTab = isMobile && mobileView !== 'chart' && mobileView !== 'positions' ? mobileView : tab;
   const openSentiment = () => (isMobile ? setMobileView('sentiment') : selectTab('sentiment'));
   const showChartOnMobile = !isMobile || mobileView === 'chart';
 
@@ -1086,12 +1096,25 @@ function App() {
             </ErrorBoundary>
           </div>
   );
+  const holdings = account.positions.length + account.options.length;
+  const showMobile = (view: typeof mobileView) => {
+    setMobileView(view);
+    window.scrollTo(0, 0);
+  };
+  const navButton = (id: SidebarTab) => (
+    <button key={id} type="button" className={mobileView === id ? 'active' : ''} onClick={() => showMobile(id)}>
+      <span className="tab-icon"><Icon name={id} size={20} /></span>{TAB_META.find((t) => t.id === id)?.label}
+    </button>
+  );
+  // on a phone the line under the chart opens the Positions screen
+  const positionsPage = isMobile && mobileView === 'positions';
   const stripNode = (
           <PositionsStrip
             account={account}
-            open={stripOpen}
-            onToggle={toggleStrip}
-            onSelectSymbol={handleSymbolChange}
+            page={positionsPage}
+            open={!isMobile && stripOpen}
+            onToggle={isMobile ? () => showMobile('positions') : toggleStrip}
+            onSelectSymbol={(s) => { handleSymbolChange(s); if (isMobile) setMobileView('chart'); }}
             onClosePosition={closePosition}
             onCancelOrder={cancelOrder}
             onSellOption={sellOption}
@@ -1152,10 +1175,11 @@ function App() {
           <>
             <div className="center-column" style={showChartOnMobile ? undefined : { display: 'none' }}>
               {chartAreaNode}
-              {stripNode}
+              {!positionsPage && stripNode}
             </div>
 
-            {(rightVisible || (isMobile && mobileView !== 'chart')) && (
+            {positionsPage && <div className="right-sidebar">{stripNode}</div>}
+            {(isMobile ? mobileView !== 'chart' && !positionsPage : rightVisible) && (
               <div className="right-sidebar">
                 {sidebarInner}
                 {!isMobile && <QuickTrade key={symbol} symbol={symbol} currentPrice={currentPrice} onPlaceOrder={placeOrderWithLevels} />}
@@ -1195,15 +1219,14 @@ function App() {
       <Toasts toasts={toasts} onDismiss={dismissToast} onSelectSymbol={handleSymbolChange} />
 
       {isMobile && (
-        <nav className="mobile-nav" aria-label="Sections">
-          <button type="button" className={mobileView === 'chart' ? 'active' : ''} onClick={() => setMobileView('chart')}>
+        <nav className="mobile-nav" ref={navRef} aria-label="Sections">
+          <button type="button" className={mobileView === 'chart' ? 'active' : ''} onClick={() => showMobile('chart')}>
             <span className="tab-icon"><Icon name="chart" size={20} /></span>Chart
           </button>
-          {TAB_META.map((t) => (
-            <button key={t.id} type="button" className={mobileView === t.id ? 'active' : ''} onClick={() => setMobileView(t.id)}>
-              <span className="tab-icon"><Icon name={t.id} size={20} /></span>{t.label}
-            </button>
-          ))}
+          <button type="button" className={mobileView === 'positions' ? 'active' : ''} onClick={() => showMobile('positions')} aria-label={`Positions, ${holdings} open`}>
+            <span className="tab-icon"><Icon name="account" size={20} />{holdings > 0 && <b className="nav-count">{holdings}</b>}</span>Positions
+          </button>
+          {NAV_ORDER.map((id) => navButton(id))}
         </nav>
       )}
     </div>

@@ -21,3 +21,5 @@
 @media (max-width: 900px) { .ts-table th, .ts-table td { padding: 5px 6px; } .ts-bar { display: none; } }
 
 .ts-table th:last-child, .ts-table td.ts-card { text-align: center; width: 34px; padding-left: 2px; padding-right: 2px; }
+/* the smallest phones: trades is won plus lost, so that column can go */
+@media (max-width: 380px) { .ts-table th:nth-child(2), .ts-table td:nth-child(2):not([colspan]) { display: none; } .ts-table th, .ts-table td { padding: 5px 4px; letter-spacing: 0; } .ts-history-head { flex-wrap: wrap; gap: 6px; } }

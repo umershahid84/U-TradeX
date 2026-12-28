@@ -24,3 +24,5 @@
 .ln-tool { display: grid; place-items: center; height: 32px; background: var(--raised); border: 1px solid transparent; border-radius: 7px; color: var(--text2); cursor: pointer; }
 .ln-tool:hover { border-color: var(--line2); color: var(--strong); }
 .ln-tool.on { background: var(--accent-soft); border-color: var(--accent); }
+/* phones: as tall as its content, so the page scrolls clear of the bottom bar */
+@media (max-width: 900px) { .app-body { display: block; flex: none; } }

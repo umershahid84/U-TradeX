@@ -26,6 +26,8 @@ interface PositionsStripProps {
   /** Buy more contracts of a held option at its current price */
   onBuyOption: (option: OptionContract) => void;
   onClearHistory: () => void;
+  /** A screen of its own (phones): always open, each row a card with large buttons */
+  page?: boolean;
 }
 
 type Tab = 'positions' | 'options' | 'closed' | 'stats' | 'orders';
@@ -36,8 +38,9 @@ const pct = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
 
 /** Collapsible table of open positions, option contracts and orders along the bottom of the chart */
 export const PositionsStrip: React.FC<PositionsStripProps> = ({
-  account, open, onToggle, onSelectSymbol, onClosePosition, onCancelOrder, onSellOption, onOptionLevels, onBuyMore, onBuyOption, onClearHistory,
+  account, open: opened, onToggle, onSelectSymbol, onClosePosition, onCancelOrder, onSellOption, onOptionLevels, onBuyMore, onBuyOption, onClearHistory, page = false,
 }) => {
+  const open = opened || page;
   const [tab, setTab] = useState<Tab>('positions');
   const [card, setCard] = useState<PnLCardData | null>(null);
   // Orders and Closed can be narrowed to today, this week, month, six months or year (New York calendar)
@@ -76,10 +79,10 @@ export const PositionsStrip: React.FC<PositionsStripProps> = ({
   ];
 
   return (
-    <section className={`positions-strip ${open ? 'open' : ''}`}>
+    <section className={`positions-strip ${open ? 'open' : ''} ${page ? 'ps-page' : ''}`}>
       <div className="ps-bar">
-        <button type="button" className="ps-toggle" onClick={onToggle} aria-expanded={open}>
-          <span className="ps-caret">{open ? '▾' : '▸'}</span>
+        <button type="button" className="ps-toggle" onClick={page ? undefined : onToggle} aria-expanded={open}>
+          {!page && <span className="ps-caret">{open ? '▾' : '▸'}</span>}
           {open ? (
             <span className="ps-tabs" onClick={(e) => e.stopPropagation()}>
               {tabs.map((t) => (
@@ -124,13 +127,13 @@ export const PositionsStrip: React.FC<PositionsStripProps> = ({
                   {account.positions.map((p) => (
                     <tr key={p.symbol}>
                       <td><button type="button" className="ps-link ps-link-logo" title={nameOf(p.symbol) || undefined} onClick={() => onSelectSymbol(p.symbol)}><TickerLogo symbol={p.symbol} size={18} />{p.symbol}</button></td>
-                      <td>{p.quantity}</td>
-                      <td>{money(p.avgPrice)}</td>
-                      <td>{money(p.currentPrice)}</td>
-                      <td className={p.pnl >= 0 ? 'up' : 'down'}>{signedMoney(p.pnl)}</td>
-                      <td className={p.pnl >= 0 ? 'up' : 'down'}>{pct(p.pnlPercent)}</td>
-                      <td>
-                        <button type="button" className="ps-action" title="P&L card to download or share" onClick={() => setCard(positionCard(p))}>📤</button>{' '}
+                      <td data-l="Qty">{p.quantity}</td>
+                      <td data-l="Avg price">{money(p.avgPrice)}</td>
+                      <td data-l="Current price">{money(p.currentPrice)}</td>
+                      <td data-l="P&amp;L" className={p.pnl >= 0 ? 'up' : 'down'}>{signedMoney(p.pnl)}</td>
+                      <td data-l="%" className={p.pnl >= 0 ? 'up' : 'down'}>{pct(p.pnlPercent)}</td>
+                      <td data-actions="">
+                        <button type="button" className="ps-action" title="P&L card to download or share" onClick={() => setCard(positionCard(p))}>📤<span className="ps-word"> P&amp;L card</span></button>{' '}
                         {Math.abs(p.quantity) > 1 && (
                           <><SellMenu label={p.quantity < 0 ? 'Cover' : 'Sell'} quantity={Math.abs(p.quantity)} onSell={(q) => onClosePosition(p.symbol, p.quantity < 0 ? -q : q, p.currentPrice)} />{' '}</>
                         )}
@@ -161,17 +164,17 @@ export const PositionsStrip: React.FC<PositionsStripProps> = ({
                         <button type="button" className="ps-link" onClick={() => onSelectSymbol(o.symbol)}>{o.symbol}</button>{' '}
                         ${o.strike} <span className={`ps-type ${o.type}`}>{o.type.toUpperCase()}</span>
                       </td>
-                      <td>{o.expiry}</td>
-                      <td>{o.quantity}</td>
-                      <td>{money(o.premium)}</td>
-                      <td>{money(o.currentPremium ?? o.premium)}</td>
-                      <td>{money(cost)}</td>
-                      <td>{money(value)}</td>
-                      <td className={pnl >= 0 ? 'up' : 'down'}>
+                      <td data-l="Expiry">{o.expiry}</td>
+                      <td data-l="Qty">{o.quantity}</td>
+                      <td data-l="Avg price">{money(o.premium)}</td>
+                      <td data-l="Current price">{money(o.currentPremium ?? o.premium)}</td>
+                      <td data-l="Paid">{money(cost)}</td>
+                      <td data-l="Est. value">{money(value)}</td>
+                      <td data-l="P&amp;L" className={pnl >= 0 ? 'up' : 'down'}>
                         {signedMoney(pnl)} <small>({pct(cost > 0 ? (pnl / cost) * 100 : 0)})</small>
                       </td>
-                      <td className="ps-sell-cell">
-                        <button type="button" className="ps-action" title="P&L card to download or share" onClick={() => setCard(optionCard(o))}>📤</button>{' '}
+                      <td data-actions="" className="ps-sell-cell">
+                        <button type="button" className="ps-action" title="P&L card to download or share" onClick={() => setCard(optionCard(o))}>📤<span className="ps-word"> P&amp;L card</span></button>{' '}
                         {o.quantity > 1 && <><SellMenu quantity={o.quantity} onSell={(q) => onSellOption(i, q)} />{' '}</>}
                         <button type="button" className="ps-action" title={`Sell ${o.quantity > 1 ? 'all ' + o.quantity + ' contracts' : 'the contract'} at the estimated value`} onClick={() => onSellOption(i, o.quantity)}>
                           Sell{o.quantity > 1 ? ' all' : ''}
@@ -218,15 +221,15 @@ export const PositionsStrip: React.FC<PositionsStripProps> = ({
                             <button type="button" className="ps-link" onClick={() => onSelectSymbol(t.symbol)}>{t.symbol}</button>
                             {t.option ? ` ${t.option.type.toUpperCase()} $${t.option.strike}` : ''}
                           </td>
-                          <td className={t.side === 'long' ? 'up' : 'down'}>{t.side.toUpperCase()}</td>
-                          <td>{t.quantity}</td>
-                          <td className="ps-when">{t.openedAt ? fmtDateTime(t.openedAt) : '—'}</td>
-                          <td className="ps-when">{fmtDateTime(t.closedAt)}</td>
-                          <td>{money(t.entryPrice)}</td>
-                          <td>{money(t.exitPrice)}</td>
-                          <td className={t.pnl >= 0 ? 'up' : 'down'}>{signedMoney(t.pnl)}</td>
-                          <td className={t.pnl >= 0 ? 'up' : 'down'}>{t.pnlPct === null ? '—' : pct(t.pnlPct)}</td>
-                          <td><button type="button" className="ps-action" title="P&L card to download or share" onClick={() => setCard(closedTradeCard(t))}>📤</button></td>
+                          <td data-l="Side" className={t.side === 'long' ? 'up' : 'down'}>{t.side.toUpperCase()}</td>
+                          <td data-l="Qty">{t.quantity}</td>
+                          <td data-l="Bought / opened" className="ps-when">{t.openedAt ? fmtDateTime(t.openedAt) : '—'}</td>
+                          <td data-l="Sold / closed" className="ps-when">{fmtDateTime(t.closedAt)}</td>
+                          <td data-l="Avg price">{money(t.entryPrice)}</td>
+                          <td data-l="Closed price">{money(t.exitPrice)}</td>
+                          <td data-l="Realized P&amp;L" className={t.pnl >= 0 ? 'up' : 'down'}>{signedMoney(t.pnl)}</td>
+                          <td data-l="%" className={t.pnl >= 0 ? 'up' : 'down'}>{t.pnlPct === null ? '—' : pct(t.pnlPct)}</td>
+                          <td data-actions=""><button type="button" className="ps-action" title="P&L card to download or share" onClick={() => setCard(closedTradeCard(t))}>📤<span className="ps-word"> P&amp;L card</span></button></td>
                         </tr>
                       ))}
                     </tbody>
@@ -253,15 +256,15 @@ export const PositionsStrip: React.FC<PositionsStripProps> = ({
                       {orders.map((o) => (
                         <tr key={o.id}>
                           <td className="ps-when">{fmtDateTime(o.timestamp)}</td>
-                          <td><button type="button" className="ps-link" onClick={() => onSelectSymbol(o.symbol)}>{o.symbol}</button>{o.option ? ` ${o.option.type.toUpperCase()} $${o.option.strike}` : ''}</td>
-                          <td className={o.side === 'buy' ? 'up' : 'down'}>{o.side.toUpperCase()}</td>
-                          <td>{o.note === 'expired' ? 'expired' : o.type}</td>
-                          <td>{o.quantity}</td>
-                          <td>{money(o.price)}</td>
-                          <td><span className={`ps-status ${o.status}`}>{o.status}</span></td>
-                          <td>
+                          <td data-l="Symbol"><button type="button" className="ps-link" onClick={() => onSelectSymbol(o.symbol)}>{o.symbol}</button>{o.option ? ` ${o.option.type.toUpperCase()} $${o.option.strike}` : ''}</td>
+                          <td data-l="Side" className={o.side === 'buy' ? 'up' : 'down'}>{o.side.toUpperCase()}</td>
+                          <td data-l="Type">{o.note === 'expired' ? 'expired' : o.type}</td>
+                          <td data-l="Qty">{o.quantity}</td>
+                          <td data-l="Price">{money(o.price)}</td>
+                          <td data-l="Status"><span className={`ps-status ${o.status}`}>{o.status}</span></td>
+                          <td data-actions="">
                             {orderCard(o, account.positions, account.orders) && (
-                              <button type="button" className="ps-action" title="P&L card to download or share" onClick={() => setCard(orderCard(o, account.positions, account.orders))}>📤</button>
+                              <button type="button" className="ps-action" title="P&L card to download or share" onClick={() => setCard(orderCard(o, account.positions, account.orders))}>📤<span className="ps-word"> P&amp;L card</span></button>
                             )}{' '}
                             {o.status === 'pending' && (
                               <button type="button" className="ps-action" onClick={() => onCancelOrder(o.id)}>Cancel</button>

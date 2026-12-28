@@ -18,7 +18,8 @@ const usePopover = () => {
       if (!pop.current?.contains(t) && !btn.current?.contains(t)) setOpen(false);
     };
     const key = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    const close = () => setOpen(false);
+    // a phone scrolls the page when its keyboard opens: that must not close the box being typed in
+    const close = () => { if (!pop.current?.contains(document.activeElement)) setOpen(false); };
     document.addEventListener('mousedown', down);
     document.addEventListener('keydown', key);
     window.addEventListener('scroll', close, true);
