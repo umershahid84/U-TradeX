@@ -6,7 +6,7 @@ import { PortfolioBar } from './components/PortfolioBar';
 import { SidebarTabs, SidebarTab, TAB_META } from './components/SidebarTabs';
 import { QuickTrade } from './components/QuickTrade';
 import { PositionsStrip } from './components/PositionsStrip';
-import { FearGreedChip } from './components/FearGreedChip';
+import { SymbolScoreChip } from './components/SymbolScoreChip';
 import { Watchlist } from './components/Watchlist';
 import { FearGreedIndicator } from './components/FearGreedIndicator';
 import { TPSLPanel } from './components/TPSLPanel';
@@ -21,6 +21,7 @@ import { Scanner } from './components/Scanner';
 import { Politicians } from './components/Politicians';
 import { AirGaps } from './components/AirGaps';
 import { Backtest } from './components/Backtest';
+import { HeatMap } from './components/HeatMap';
 import { Gatekeeper } from './components/Gatekeeper';
 import { AirGapDashboard } from './components/AirGapDashboard';
 import { Workspace } from './components/Workspace';
@@ -181,7 +182,7 @@ const INTERVAL_NAME: Record<string, string> = {
   '10m': '10-minute', '15m': '15-minute', '30m': '30-minute', '1h': 'hourly', '4h': '4-hour', '1d': 'daily', '1wk': 'weekly', '1mo': 'monthly', '3mo': 'quarterly',
 };
 
-const TAB_IDS: SidebarTab[] = ['watchlist', 'scanner', 'bots', 'trade', 'options', 'sentiment', 'politicians', 'airgaps', 'gatekeeper', 'backtest'];
+const TAB_IDS: SidebarTab[] = ['watchlist', 'scanner', 'bots', 'trade', 'options', 'sentiment', 'politicians', 'airgaps', 'gatekeeper', 'backtest', 'heatmap'];
 
 const loadTab = (): SidebarTab => {
   const saved = getStorageValue('sidebarTab', 'watchlist');
@@ -910,6 +911,7 @@ function App() {
     <>
       {activeTab === 'watchlist' && <Watchlist activeSymbol={symbol} onSelect={(s) => { handleSymbolChange(s); if (isMobile) setMobileView('chart'); }} />}
       {activeTab === 'scanner' && <Scanner activeSymbol={symbol} onSelect={(s) => { handleSymbolChange(s); if (isMobile) setMobileView('chart'); }} />}
+      {activeTab === 'heatmap' && <HeatMap onSelect={(s) => { handleSymbolChange(s); if (isMobile) setMobileView('chart'); }} />}
       {activeTab === 'gatekeeper' && <Gatekeeper />}
       {activeTab === 'backtest' && <Backtest />}
       {activeTab === 'airgaps' && (
@@ -1120,7 +1122,7 @@ function App() {
         onTimeRangeChange={handleTimeRangeChange}
       >
         <div className="navbar-widgets">
-          <FearGreedChip market={marketFearGreed} onClick={openSentiment} />
+          <SymbolScoreChip symbol={symbol} data={dataSymbol === symbol ? fearGreedData : null} onClick={openSentiment} />
           <PortfolioBar account={account} available={available} onReset={resetAccount} />
           {bridgeMode && <ConnectButton />}
           <SchwabButton />

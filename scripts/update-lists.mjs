@@ -1,6 +1,7 @@
 // Refreshes src/utils/indexLists.json, the stock lists the Air Gap scanner and the backtest use when Moomoo gives none:
 //   npm run update-lists
 // Russell 3000: the holdings file of the iShares Russell 3000 ETF (the fund holds most, not all, of the index).
+// Also src/utils/sectors.json for the heat map: each S&P 500 company's GICS sector (Wikipedia) and its size (weight in the iShares fund).
 // S&P 500 and Nasdaq-100: Wikipedia's component tables. Every ticker is checked against Nasdaq Trader's list of US-listed symbols.
 import fs from 'node:fs';
 
@@ -40,13 +41,28 @@ const rows = iwv.split(/\r?\n/).map((l) => [...l.matchAll(/"([^"]*)"/g)].map((m)
 const russell3000 = clean(rows.filter((c) => c[3] === 'Equity').map((c) => c[0])); // the file is sorted by weight, largest first
 const asOf = iwv.match(/Fund Holdings as of,"([^"]+)"/)?.[1] ?? '';
 
-const spTable = spWiki.slice(0, spWiki.search(/^==\s*Selected changes/m) >>> 0);
+const spTable = spWiki.slice(0, spWiki.search(/^==\s*Selected changes/m) >>> 0).replace(/<!--[^]*?-->/g, '');
 const spRaw = [...spTable.matchAll(/^\|+\s*\{\{[^|{}]+\|([A-Z.]{1,6})\}\}/gm)].map((m) => m[1]);
+// a row of the table: ticker, company, sector, ... each cell on a line of its own or split by ||
+const sectorOf = new Map(spTable.split(/^\|-.*$/m).flatMap((row) => {
+  const cells = row.split(/\n\||\|\|/).map((c) => c.replace(/^\|/, '').trim()).filter(Boolean);
+  const i = cells.findIndex((c) => /^\{\{[^|{}]+\|[A-Z.]{1,6}\}\}$/.test(c));
+  return i < 0 ? [] : [[cells[i].match(/\|([A-Z.]{1,6})\}/)[1], cells[i + 2]]];
+}));
 const ndxRaw = [...ndxWiki.matchAll(/^\|\s*([A-Z.]{1,6})\s*\|\|/gm)].map((m) => m[1]);
 // largest first, so the big names are scanned first; names outside the Russell (foreign companies) follow
 const rank = new Map(russell3000.map((s, i) => [s, i]));
 const byWeight = (l) => clean(l).sort((a, b) => (rank.get(a) ?? 1e5) - (rank.get(b) ?? 1e5));
 const sp500 = byWeight(spRaw), ndx = byWeight(ndxRaw);
+
+const weightOf = new Map(rows.filter((c) => c[3] === 'Equity').map((c) => [known(c[0]), Number(c[5])]));
+const sectors = {};
+for (const raw of spRaw) {
+  const s = known(raw), name = sectorOf.get(raw);
+  if (s) (sectors[name] ??= []).push([s, Math.max(weightOf.get(s) ?? 0, 0.01)]);
+}
+for (const l of Object.values(sectors)) l.sort((a, b) => b[1] - a[1]);
+if (Object.keys(sectors).length !== 11 || sectors.undefined) throw new Error(`Expected the 11 GICS sectors, got: ${Object.keys(sectors).join(", ")}; without one: ${sectors.undefined}. Nothing was changed.`);
 
 const inRange = (name, list, lo, hi) => { if (list.length < lo || list.length > hi) throw new Error(`${name}: ${list.length} symbols, expected ${lo} to ${hi}. Nothing was changed.`); };
 inRange('S&P 500', sp500, 490, 510);
@@ -56,4 +72,5 @@ if (!asOf) throw new Error('The iShares file has no date. Nothing was changed.')
 
 const checked = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 fs.writeFileSync(new URL('../src/utils/indexLists.json', import.meta.url), `${JSON.stringify({ asOf: { russell3000: asOf, sp500: checked, ndx: checked }, ndx, sp500, russell3000 }).replace(/(\],|\},)/g, '$1\n')}\n`);
-console.log(`Nasdaq-100 ${ndx.length}, S&P 500 ${sp500.length}, Russell 3000 ${russell3000.length} (${asOf}). Not listed, left out: ${dropped.join(' ') || 'none'}`);
+fs.writeFileSync(new URL('../src/utils/sectors.json', import.meta.url), `${JSON.stringify({ asOf: checked, sectors }).replace(/(\]\],)/g, '$1\n')}\n`);
+console.log(`Nasdaq-100 ${ndx.length}, S&P 500 ${sp500.length}, Russell 3000 ${russell3000.length} (${asOf}). Not listed, left out: ${[...new Set(dropped)].join(' ') || 'none'}`);

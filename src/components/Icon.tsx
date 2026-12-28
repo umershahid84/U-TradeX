@@ -5,6 +5,7 @@ const PATHS: Record<string, string> = {
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM16.2 16.2 21 21',
   watchlist: 'm12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.7l5.9-.8Z',
   scanner: 'M12 12 18.4 5.6M12 21a9 9 0 1 1 9-9M12 16.5A4.5 4.5 0 1 1 16.5 12',
+  heatmap: 'M4 4h16v16H4ZM12 4v16M12 10h8M4 14h8M16 10v10',
   airgaps: 'M4 4h16M4 20h16M12 7v10M9 9.5 12 7l3 2.5M9 14.5l3 2.5 3-2.5',
   gatekeeper: 'M5 21V5l7-2.5L19 5v16M3 21h18M9.5 21v-7a2.5 2.5 0 0 1 5 0v7',
   backtest: 'M4 12a8 8 0 1 0 2.6-5.9M4 4v4h4M12 8v4.5l3 1.8',

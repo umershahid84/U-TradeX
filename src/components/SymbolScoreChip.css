@@ -8,4 +8,4 @@
 .fg-chip-bar i { position: absolute; top: -3px; width: 3px; height: 12px; background: #fff; border-radius: 2px; transform: translateX(-50%); box-shadow: 0 0 0 1px var(--panel); }
 .fg-chip-value { font-weight: 700; }
 .fg-chip-text { font-size: calc(12px * var(--fs)); font-weight: 600; }
-@media (max-width: 900px) { .fg-chip { justify-content: center; gap: 6px; } .fg-chip-label, .fg-chip-text { display: none; } .fg-chip-bar { flex: 1; } }
+@media (max-width: 900px) { .fg-chip { justify-content: center; gap: 6px; } .fg-chip-text { display: none; } .fg-chip-bar { flex: 1; min-width: 24px; } }

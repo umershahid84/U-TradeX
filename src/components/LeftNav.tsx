@@ -26,7 +26,7 @@ const CHART_TOOLS: { id: ChartUiCommand['id']; icon: string; label: string; hint
 ];
 
 const VIEW_GROUPS: { id: string; label: string; tabs: SidebarTab[] }[] = [
-  { id: 'market', label: 'Market', tabs: ['watchlist', 'scanner', 'options', 'trade'] },
+  { id: 'market', label: 'Market', tabs: ['watchlist', 'scanner', 'heatmap', 'options', 'trade'] },
   { id: 'strategy', label: 'Strategies', tabs: ['gatekeeper', 'airgaps', 'bots', 'backtest'] },
   { id: 'insight', label: 'Insight', tabs: ['sentiment', 'politicians'] },
 ];

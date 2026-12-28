@@ -392,7 +392,6 @@
   .portfolio-summary { overflow: hidden; padding: 4px 6px; font-size: calc(12px * var(--fs)); }
 }
 @media (min-width: 901px) and (max-width: 1500px) {
-  .fg-chip-label { display: none; }
   .fg-chip-bar { display: block; }
   .nav-range { font-size: 0; gap: 0; }
 }

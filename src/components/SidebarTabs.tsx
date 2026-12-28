@@ -2,11 +2,12 @@ import React from 'react';
 import { Icon } from './Icon';
 import './SidebarTabs.css';
 
-export type SidebarTab = 'watchlist' | 'scanner' | 'bots' | 'trade' | 'options' | 'sentiment' | 'politicians' | 'airgaps' | 'gatekeeper' | 'backtest';
+export type SidebarTab = 'watchlist' | 'scanner' | 'bots' | 'trade' | 'options' | 'sentiment' | 'politicians' | 'airgaps' | 'gatekeeper' | 'backtest' | 'heatmap';
 
 export const TAB_META: { id: SidebarTab; label: string }[] = [
   { id: 'watchlist', label: 'Watchlist' },
   { id: 'scanner', label: 'Scanner' },
+  { id: 'heatmap', label: 'Heat map' },
   { id: 'airgaps', label: 'Air Gaps' },
   { id: 'gatekeeper', label: 'Gatekeeper' },
   { id: 'backtest', label: 'Backtest' },
