@@ -368,8 +368,6 @@
   .symbol-info { flex-wrap: wrap; gap: 6px 12px; }
   .chart-header > * { min-width: 0; }
   .after-hours-toggle, .connection-status { padding-left: 0; }
-  .navbar-widgets { display: grid; grid-template-columns: 1fr 1fr; }
-  .navbar-widgets > * { width: 100%; }
   .navbar-widgets .ws-menu-btn { width: 100%; justify-content: center; }
 }
 .main-content, .center-column { min-width: 0; }
@@ -383,7 +381,14 @@
   .main-content { width: 100%; box-sizing: border-box; }
   .center-column { width: 100%; }
   .fg-chip-bar { min-width: 0; }
-  .navbar-widgets { grid-template-columns: 2fr 3fr; }
+  /* mood and account on the first row; below them each button is as wide as its text needs */
+  .navbar-widgets { display: flex; flex-wrap: wrap; position: relative; }
+  .navbar-widgets > * { flex: 1 1 auto; width: auto; }
+  .navbar-widgets > .fg-chip { flex: 1 1 34%; }
+  .navbar-widgets > .portfolio-bar { flex: 1 1 56%; }
+  /* menus open below their button across the whole width, so none runs off the screen */
+  .navbar-widgets .ws-menu-wrap, .navbar-widgets .portfolio-bar { position: static; }
+  .navbar-widgets .ws-menu, .navbar-widgets .portfolio-dropdown { left: 0; right: 0; top: auto; width: auto; margin-top: 6px; box-sizing: border-box; max-height: 70vh; overflow-y: auto; }
   .portfolio-summary { overflow: hidden; padding: 4px 6px; font-size: calc(12px * var(--fs)); }
 }
 @media (min-width: 901px) and (max-width: 1500px) {
