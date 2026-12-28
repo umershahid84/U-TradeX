@@ -857,10 +857,11 @@ Deploy by importing the repo into Vercel (Vite preset); no environment variables
 ## Online version with accounts (optional)
 
 The app can be put on Vercel with sign-in: every user has their own paper account, settings and saved backtests (Supabase), and brings their
-own prices through a small data bridge on their own computer (their Schwab developer app or Moomoo). Schwab keys never leave that computer.
+own prices through a small data bridge on their own computer (their Schwab developer app or Moomoo). Schwab keys never leave that computer. A phone reads the same prices from that computer through Tailscale (**Data > Data bridge > Use it on your phone**; steps in docs/HOSTING.md).
 Setup guide: [docs/HOSTING.md](docs/HOSTING.md). Without the two Supabase settings the app runs as before, without accounts.
 
 - `local/bridge.ts`: the data bridge (`--start`, `--stop`, `--code` run it in the background; `local/bridgeControl.ts` also starts it with Windows); `npm run build` packs it into `dist/bridge/` · `local/apiRouter.ts`: the `/api` it shares with `npm run dev`
+- `local/tailscale.ts`: switches phone access on and off with the computer's own Tailscale program · `src/cloud/PhoneAccess.tsx`: the switch and QR code
 - `src/cloud/`: sign-in, saving to the account, pairing · `supabase/schema.sql`: tables and access rules
 
 ## Look and text size

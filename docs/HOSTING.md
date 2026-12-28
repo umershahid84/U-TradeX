@@ -46,7 +46,19 @@ A free Supabase project is paused after a period without use; open its dashboard
    On Windows there is also a version without a window (**No window: start it with Windows** in the same dialog). It starts when you sign in to Windows and
    puts **U-TradeX data bridge** in the Start menu: open that for a pairing code, to stop it, or to switch it off. After a new version, download the file again.
 
-**Phones and Safari** cannot reach the bridge. Your account, settings and saved backtests open there, but without live prices.
+### Use it on your phone
+
+A phone reaches the bridge on your computer through [Tailscale](https://tailscale.com/download), a separate app that privately links your own devices. Without it, your account, settings and saved backtests open on the phone, but without live prices.
+
+1. Install Tailscale on the computer and on the phone, and sign in to both with the **same account**.
+2. On the computer, open your site, then **Data > Data bridge > Use it on your phone > Switch on phone access**. The first time, Tailscale may ask you to approve this on its own page; approve, then press the button again.
+3. Scan the code with the phone's camera, sign in to your site there, and press **Connect**.
+
+The computer must stay on and awake, with the bridge running (and OpenD, for Moomoo) and Tailscale connected on both devices. The phone shows prices only: Schwab logins and data sources are changed on the computer. **Switch off phone access** forgets every phone. If the bridge was downloaded before this feature existed, download it again from the same screen.
+
+If the button fails, the same thing by hand is `tailscale serve --bg --https=8181 http://127.0.0.1:8181`; the message tells you why it failed, and the button must still succeed once so that the bridge accepts the phone.
+
+**Safari on a Mac** cannot reach a bridge on the same Mac: use Chrome, Edge or Firefox, or connect through Tailscale as a phone does.
 
 ## Good to know
 
@@ -54,5 +66,6 @@ A free Supabase project is paused after a period without use; open its dashboard
 - With the same account open on two devices, a trade on one shows on the other within about a minute. If both trade at the same moment, the first one saved counts
   and the other device says so.
 - The bridge listens on `127.0.0.1` only, answers only your site's address and only browsers that were paired. It can read market data; it cannot place orders.
+- Phone access is off until you switch it on. Then Tailscale passes requests on, over https, from devices in your own Tailscale network; the bridge also checks that the device is signed in to the computer's Tailscale account and was paired. It is not opened to the internet, and requests through Tailscale's public "Funnel" are refused. Switching it on gives the computer a certificate, which puts its Tailscale name (nothing else) in a public list.
 - Custom JavaScript indicators run as code in your browser, with access to your signed-in session. Only add scripts you trust.
 - A new version of the bridge is offered under **Data > Data bridge** when there is one.

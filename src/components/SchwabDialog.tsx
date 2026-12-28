@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { apiFetch, bridgeMode } from '../cloud/bridge';
+import { apiFetch, bridgeAddress, bridgeMode } from '../cloud/bridge';
 import { BridgeDialog } from '../cloud/BridgeDialog';
 import './SchwabDialog.css';
 
@@ -69,6 +69,8 @@ export const SchwabButton: React.FC = () => {
       setErr(e instanceof Error ? e.message : String(e));
     }
   };
+  // on a phone this menu only shows what the computer uses
+  const away = !!bridgeAddress();
   return (
     <div className="ws-menu-wrap" ref={ref}>
       <button type="button" className={`ws-menu-btn sch-btn ${st.connected && !warn ? 'ok' : warn ? 'warn' : ''}`} onClick={() => { setOpen((v) => !v); refresh(); }} aria-haspopup="menu" aria-expanded={open} title="Choose the data APIs: Moomoo, Schwab or both">
@@ -78,22 +80,22 @@ export const SchwabButton: React.FC = () => {
         <div className="ws-menu sch-menu" role="menu">
           <h5>Data sources</h5>
           <label className={`sch-opt ${src && !src.moomoo.available ? 'off' : ''}`}>
-            <input type="checkbox" checked={mOn} disabled={!src} onChange={(e) => choose({ moomoo: e.target.checked })} />
-            <span>Moomoo API<small>{!src ? '…' : !src.moomoo.available ? (bridgeMode ? 'OpenD is not running on this computer' : 'not set up on this computer (OpenD)') : src.moomoo.connected ? 'OpenD connected' : 'OpenD not reachable right now'}</small></span>
+            <input type="checkbox" checked={mOn} disabled={!src || away} onChange={(e) => choose({ moomoo: e.target.checked })} />
+            <span>Moomoo API<small>{!src ? '…' : !src.moomoo.available ? (bridgeMode ? `OpenD is not running on ${away ? 'your' : 'this'} computer` : 'not set up on this computer (OpenD)') : src.moomoo.connected ? 'OpenD connected' : 'OpenD not reachable right now'}</small></span>
           </label>
           <label className={`sch-opt ${src && !src.schwab.available ? 'off' : ''}`}>
-            <input type="checkbox" checked={sOn} disabled={!src} onChange={(e) => choose({ schwab: e.target.checked })} />
+            <input type="checkbox" checked={sOn} disabled={!src || away} onChange={(e) => choose({ schwab: e.target.checked })} />
             <span>Schwab API<small>{!src ? '…' : src.schwab.connected ? `logged in${st.daysLeft !== null ? `, ${st.daysLeft < 1 ? 'under a day' : `${Math.floor(st.daysLeft)} days`} left` : ''}` : st.expired ? 'login lapsed: log in again' : st.configured ? 'not logged in' : 'not set up'}</small></span>
           </label>
           <div className="sch-explain">
             {mOn && sOn ? 'Both: Moomoo for stocks and options, Schwab for indices, overnight index futures and company names.' : sOn ? 'Schwab only: quotes, candles and option chains for every symbol come from Schwab. Only the ready-made Moomoo stock lists need Moomoo.' : mOn ? 'Moomoo only: index prices are not available from Moomoo (SPX is implied from its options).' : ''}
           </div>
           {err && <div className="sch-menu-err">{err}</div>}
-          <button type="button" role="menuitem" onClick={() => { setOpen(false); setDlg(true); }}>
+          {away ? <div className="sch-explain">Change these, and log in to Schwab, on your computer.</div> : <button type="button" role="menuitem" onClick={() => { setOpen(false); setDlg(true); }}>
             🔑 Schwab login &amp; keys…
             <small>{st.connected ? 'Renew the login or change the keys' : 'Set up or log in'}</small>
-          </button>
-          {bridgeMode && <button type="button" role="menuitem" onClick={() => { setOpen(false); setBr(true); }}>Data bridge…<small>Connection to this computer, Alpha Vantage key</small></button>}
+          </button>}
+          {bridgeMode && <button type="button" role="menuitem" onClick={() => { setOpen(false); setBr(true); }}>Data bridge…<small>{away ? 'Connection to your computer' : 'Phone access, Alpha Vantage key, connection'}</small></button>}
         </div>
       )}
       {br && <BridgeDialog onClose={() => setBr(false)} />}

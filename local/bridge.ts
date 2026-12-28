@@ -3,6 +3,8 @@
 //
 //  - Schwab keys and logins are stored only here, in ~/.u-tradex. They are never sent to the site, Vercel or Supabase.
 //  - It listens on this computer only (127.0.0.1), answers only the site it was made for, and only after pairing with a code.
+//  - Phone access is off until the user switches it on. Tailscale then passes requests of the user's own devices on to it (tailscale.ts);
+//    those can read prices after pairing, and nothing else: no setting or login can be changed from another device.
 //  - Read-only market data: it cannot place an order anywhere.
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -16,6 +18,7 @@ import { MoomooQuoteClient, type MoomooConfig } from './moomoo'
 import { createPoliticiansRoute } from './politicians'
 import { SchwabClient, startCallbackServer } from './schwab'
 import { SourceSettings } from './sources'
+import { Tailscale } from './tailscale'
 
 declare const __SITE_ORIGINS__: string[] | undefined
 declare const __BRIDGE_VERSION__: string | undefined
@@ -25,8 +28,8 @@ const MAX_PAIRINGS = 20
 const TOO_MANY = 5
 const LOCK_MS = 60_000
 
-interface Saved { pairings: { hash: string; origin: string; at: number }[]; alphaKey?: string }
-export interface BridgeOptions { port?: number; dir?: string; origins: string[]; opend?: { host: string; port: number }; log?: (s: string) => void; callback?: boolean; background?: boolean; onStop?: () => void }
+interface Saved { pairings: { hash: string; origin: string; at: number; remote?: boolean }[]; alphaKey?: string; phone?: { host: string; login: string } }
+export interface BridgeOptions { port?: number; dir?: string; origins: string[]; opend?: { host: string; port: number }; log?: (s: string) => void; callback?: boolean; background?: boolean; onStop?: () => void; tailscale?: string }
 
 const sha = (s: string) => crypto.createHash('sha256').update(s).digest('hex')
 const same = (a: string, b: string) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b))
@@ -84,16 +87,31 @@ export async function startBridge(o: BridgeOptions) {
   // in the background there is no window: the menu asks for the code instead, and it stays out of the log file
   const announce = () => o.background || log(`\n  Pairing code:  ${showCode(code)}\n`)
 
+  const tailscale = new Tailscale(o.tailscale)
+  const phoneView = () => (saved.phone ? { on: true, address: `${saved.phone.host}:${port}`, code: showCode(code) } : { on: false })
+
   const controlKey = crypto.randomBytes(32).toString('base64url')
 
   const server = http.createServer(async (req, res) => {
     try {
       // a web page that points its own name at this computer (DNS rebinding) sends that name here
-      if (req.headers.host !== `${HOST}:${port}` && req.headers.host !== `localhost:${port}`) return sendJson(res, 403, { error: 'Wrong host' })
+      const here = req.headers.host === `${HOST}:${port}` || req.headers.host === `localhost:${port}`
+      // anything passed on by another program came from another device
+      const remote = !here || Object.keys(req.headers).some((h) => h.startsWith('x-forwarded-') || h.startsWith('tailscale-'))
+      if (remote) {
+        const address = saved.phone && `${saved.phone.host}:${port}`
+        if (!address || (req.headers['x-forwarded-host'] ?? req.headers.host) !== address || (!here && req.headers.host !== address)) return sendJson(res, 403, { error: 'Wrong host' })
+        // Tailscale names the account of the device, and removes such a header from the request itself
+        const who = String(req.headers['tailscale-user-login'] ?? '')
+        const mineToo = req.headers['tailscale-funnel-request'] === undefined && !!who && (!saved.phone!.login || who.toLowerCase() === saved.phone!.login.toLowerCase())
+        // the site may read why
+        if (!mineToo && req.headers.origin && o.origins.includes(req.headers.origin)) res.setHeader('Access-Control-Allow-Origin', req.headers.origin)
+        if (!mineToo) return sendJson(res, 403, { error: 'This device uses another Tailscale account than the computer' })
+      }
       const origin = req.headers.origin
       const url = new URL(req.url ?? '/', `http://${HOST}`)
       // this user's own bridge menu (bridgeControl.ts): needs the key from control.json, and a browser's page can never get here
-      if (!origin && req.method === 'POST' && url.pathname.startsWith('/local/')) {
+      if (!remote && !origin && req.method === 'POST' && url.pathname.startsWith('/local/')) {
         if (!same(sha(/^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? ''), sha(controlKey))) return sendJson(res, 403, { error: 'Not allowed' })
         if (url.pathname === '/local/code') return sendJson(res, 200, { code: showCode(code) })
         if (url.pathname === '/local/stop') {
@@ -125,7 +143,7 @@ export async function startBridge(o: BridgeOptions) {
       // an EventSource cannot send a header, so the live stream alone carries the token in its address
       const stream = url.pathname === '/api/stream'
       const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? (stream ? url.searchParams.get('token') : null) ?? ''
-      const mine = token ? saved.pairings.find((p) => p.origin === origin && same(p.hash, sha(token))) : undefined
+      const mine = token ? saved.pairings.find((p) => p.origin === origin && !!p.remote === remote && same(p.hash, sha(token))) : undefined
 
       if (url.pathname === '/health') return sendJson(res, 200, { app: 'u-tradex-bridge', version, paired: !!mine })
       if (url.pathname === '/pair' && req.method === 'POST') {
@@ -143,11 +161,11 @@ export async function startBridge(o: BridgeOptions) {
         }
         wrong = 0
         const t = crypto.randomBytes(32).toString('base64url')
-        saved.pairings = [...saved.pairings, { hash: sha(t), origin, at: Date.now() }].slice(-MAX_PAIRINGS)
+        saved.pairings = [...saved.pairings, { hash: sha(t), origin, at: Date.now(), ...(remote ? { remote } : {}) }].slice(-MAX_PAIRINGS)
         persist()
         // a code works once
         code = newCode()
-        log(`Paired with ${origin}. To pair another browser, use the new code:`)
+        log(`Paired with ${remote ? 'another device' : origin}. To pair another browser, use the new code:`)
         announce()
         return sendJson(res, 200, { token: t })
       }
@@ -157,6 +175,30 @@ export async function startBridge(o: BridgeOptions) {
         saved.pairings = saved.pairings.filter((p) => p !== mine)
         persist()
         return sendJson(res, 200, { ok: true })
+      }
+      if (remote) {
+        // the Data menu may show what is connected; changing it is for the computer itself
+        const view = req.method === 'GET' && (url.pathname === '/api/sources' || url.pathname === '/api/schwab/status')
+        const admin = !url.pathname.startsWith('/api/') || url.pathname === '/api/sources' || url.pathname.startsWith('/api/schwab/')
+        if (admin && !view) return sendJson(res, 403, { error: 'Change this on the computer that runs the data bridge' })
+        if (view) for (const h of Object.keys(req.headers)) if (h.startsWith('x-forwarded-')) delete req.headers[h]
+      }
+      if (url.pathname === '/phone') {
+        if (req.method === 'POST') {
+          if (JSON.parse((await readBody(req)) || '{}').on === true) {
+            const r = await tailscale.share(port)
+            if ('approve' in r) return sendJson(res, 200, { on: false, approve: r.approve })
+            saved.phone = r
+          } else {
+            // the phones paired so far are forgotten, whether or not Tailscale answers
+            delete saved.phone
+            saved.pairings = saved.pairings.filter((p) => !p.remote)
+            persist()
+            await tailscale.unshare(port)
+          }
+          persist()
+        }
+        return sendJson(res, 200, phoneView())
       }
       if (url.pathname === '/settings') {
         if (req.method === 'POST') {
