@@ -32,3 +32,10 @@
   .nav-range { font-size: 0; gap: 0; }
   .nav-range select { height: 40px; }
 }
+/* laptops (1366 px): the candle buttons sit closer together so the bar stays on one row */
+@media (min-width: 901px) and (max-width: 1430px) {
+  .seg button { min-width: 0; padding: 0 6px; }
+  .seg select { width: 62px; padding: 0 4px; }
+  .navbar .symbol-search { width: 108px; }
+  .navbar { column-gap: 8px; }
+}

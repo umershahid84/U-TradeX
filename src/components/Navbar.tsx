@@ -20,7 +20,7 @@ const TIMEFRAMES: TimeFrame[] = [
   '1h', '4h', 'D', 'W', 'M', '1Q', '1Y'
 ];
 
-const QUICK: TimeFrame[] = ['1m', '5m', '15m', '1h', '4h', 'D', 'W'];
+const QUICK: TimeFrame[] = ['1m', '5m', '10m', '15m', '1h', '4h', 'D', 'W'];
 const TF_NAME: Partial<Record<TimeFrame, string>> = {
   '1s': '1 second', '5s': '5 seconds', '10s': '10 seconds', '15s': '15 seconds', '30s': '30 seconds', '1m': '1 minute', '2m': '2 minutes', '5m': '5 minutes', '10m': '10 minutes',
   '15m': '15 minutes', '30m': '30 minutes', '1h': '1 hour', '4h': '4 hours', D: 'Daily', W: 'Weekly', M: 'Monthly', '1Q': 'Quarterly', '1Y': 'Yearly',

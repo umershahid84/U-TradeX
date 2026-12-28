@@ -1,9 +1,12 @@
 import { sourceLabel } from '../services/realMarketData';
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { AirGapSetup, CurlSetup } from '../utils/airGap';
 import { RUSSELL_3000, UNIVERSES, listNote, parseSymbolList } from '../utils/universes';
 import { GapAlert, GapSettings } from '../hooks/useAirGapScanner';
 import { playAlert, enableSound } from '../utils/alertSound';
+import { SCAN_TFS, asOfText, marketClosed, tfHint } from '../utils/airGapTimeframes';
+import type { AirGapCardData } from '../utils/airGapCard';
+import { AirGapCardDialog } from './AirGapCardDialog';
 import './AirGaps.css';
 
 interface Props {
@@ -33,7 +36,8 @@ const money = (n: number) => n.toFixed(2);
 const time = (ms: number) => new Date(ms).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
 const STATE: Record<AirGapSetup['state'], string> = { setup: 'SETUP', entry: 'ENTRY', running: 'RUNNING', target: 'TARGET' };
 
-const Row: React.FC<{ s: AirGapSetup; rank?: number; active: boolean; onSelect: (s: string) => void }> = ({ s, rank, active, onSelect }) => (
+const Row: React.FC<{ s: AirGapSetup; rank?: number; active: boolean; onSelect: (s: string) => void; onCard: () => void }> = ({ s, rank, active, onSelect, onCard }) => (
+  <div className="ag-item">
   <button type="button" className={`ag-row ${s.side} ${active ? 'active' : ''}`} onClick={() => onSelect(s.symbol)}>
     <div className="ag-top">
       {rank !== undefined && <i className="ag-rank">{rank}</i>}
@@ -60,6 +64,8 @@ const Row: React.FC<{ s: AirGapSetup; rank?: number; active: boolean; onSelect: 
       {!s.aligned && <span className="ag-warn">against trend</span>}
     </div>
   </button>
+  <button type="button" className="ag-card-btn" onClick={onCard} title={`Copy or download the ${s.symbol} idea as a card`} aria-label={`${s.symbol} card`}>🖼</button>
+  </div>
 );
 
 /**
@@ -68,6 +74,10 @@ const Row: React.FC<{ s: AirGapSetup; rank?: number; active: boolean; onSelect: 
  */
 export const AirGaps: React.FC<Props> = ({ settings, update, ranked, setupCount, progress, dataAsOf, updatedAt, board, curls, clearBoard, listInfo, russell, setRussell, activeSymbol, onSelect, onOpenDashboard }) => {
   const [view, setView] = useState<View>('top10');
+  // the card on screen: a snapshot, so it does not change while the scan goes on
+  const [card, setCard] = useState<AirGapCardData | null>(null);
+  const closeCard = useCallback(() => setCard(null), []);
+  const cardBase = () => ({ list: UNIVERSES.find((u) => u.id === settings.universe)?.label ?? '', tf: settings.interval, madeAt: Date.now() });
   const [paste, setPaste] = useState('');
   const [importMsg, setImportMsg] = useState('');
   const importText = (text: string) => {
@@ -101,8 +111,7 @@ export const AirGaps: React.FC<Props> = ({ settings, update, ranked, setupCount,
         </label>
         <label>Candles
           <select value={settings.interval} onChange={(e) => update({ interval: e.target.value as GapSettings['interval'] })}>
-            <option value="5m">5 min</option>
-            <option value="15m">15 min</option>
+            {SCAN_TFS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
           </select>
         </label>
         <label title="Fewest ATRs of empty space for a setup to be listed and alert">Min room
@@ -147,17 +156,35 @@ export const AirGaps: React.FC<Props> = ({ settings, update, ranked, setupCount,
           ) : (
             <span>
               {setupCount} with an air gap · best candidates refresh every 30 s{updatedAt ? ` · updated ${time(updatedAt)} ET` : ''}
-              {dataAsOf && Date.now() - dataAsOf > 25 * 60_000 ? ` · market closed: candles as of ${time(dataAsOf)} ET, no alerts` : ''}
+              {dataAsOf && marketClosed() ? ` · market closed: candles as of ${asOfText(dataAsOf, settings.interval)}` : ''}
             </span>
           )}
         </div>
       )}
+
+      {tfHint(settings.interval, progress.total) && <div className="ag-source warn">{tfHint(settings.interval, progress.total)}</div>}
 
       <div className="ag-tabs">
         {([['top3', 'Top 3'], ['top10', 'Top 10'], ['all', 'All'], ['alerts', `Alerts ${board.length}`], ['curl', `Curl ${curls.length}`]] as [View, string][]).map(([id, label]) => (
           <button key={id} type="button" className={view === id ? 'active' : ''} onClick={() => setView(id)}>{label}</button>
         ))}
       </div>
+
+      {(view === 'curl' ? curls.length : view === 'alerts' ? board.length : shown.length) > 0 && (
+        <button
+          type="button"
+          className="ag-list-card"
+          onClick={() =>
+            setCard(
+              view === 'curl' ? { ...cardBase(), kind: 'curls', rows: curls }
+                : view === 'alerts' ? { ...cardBase(), kind: 'alerts', rows: board }
+                  : { ...cardBase(), kind: 'setups', title: view === 'top3' ? 'Top 3 air gaps' : 'Top 10 air gaps', rows: ranked.slice(0, view === 'top3' ? 3 : 10) }
+            )
+          }
+        >
+          🖼 {view === 'curl' ? 'Curl' : view === 'alerts' ? 'Alerts' : view === 'top3' ? 'Top 3' : 'Top 10'} card: copy or download
+        </button>
+      )}
 
       {view === 'curl' ? (
         <div className="ag-list">
@@ -197,10 +224,12 @@ export const AirGaps: React.FC<Props> = ({ settings, update, ranked, setupCount,
           ) : shown.length === 0 ? (
             <div className="ag-empty">{scanning ? 'Scanning…' : `No setup with at least ${settings.minRoomAtr} ATR of room right now.`}</div>
           ) : (
-            shown.map((s, i) => <Row key={s.symbol} s={s} rank={view === 'all' ? undefined : i + 1} active={s.symbol === activeSymbol} onSelect={onSelect} />)
+            shown.map((s, i) => <Row key={s.symbol} s={s} rank={view === 'all' ? undefined : i + 1} active={s.symbol === activeSymbol} onSelect={onSelect} onCard={() => setCard({ ...cardBase(), kind: 'idea', setup: s, rank: view === 'all' ? undefined : i + 1 })} />)
           )}
         </div>
       )}
+
+      {card && <AirGapCardDialog data={card} onClose={closeCard} />}
 
       <div className="ag-note">
         Air gap: empty space between two EMA clouds (5/12, 34/50, 72/89, 180/200). When price is on the far side of its own cloud and

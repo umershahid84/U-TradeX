@@ -119,3 +119,8 @@
 .agd-chips { display: inline-flex; gap: 4px; margin-left: 10px; vertical-align: middle; }
 .agd-chips button { background: var(--raised); border: 1px solid var(--line2); color: var(--text2); border-radius: 10px; padding: 1px 8px; font-size: calc(12px * var(--fs)); cursor: pointer; }
 .agd-chips button.on { background: var(--accent-bg); border-color: var(--accent); color: #fff; }
+
+.agd-cardbtn { margin-left: auto; background: none; border: 1px solid var(--line2); border-radius: 4px; color: var(--text2); font-size: calc(12px * var(--fs)); padding: 2px 8px; cursor: pointer; white-space: nowrap; }
+.agd-cardbtn:hover { color: var(--strong); border-color: var(--accent); }
+.agd-more + .agd-cardbtn { margin-left: 0; }
+.agd-source.warn { color: var(--warn); }

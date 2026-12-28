@@ -1,11 +1,14 @@
 import { sourceLabel } from '../services/realMarketData';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AirGapSetup, CurlSetup } from '../utils/airGap';
 import { UNIVERSES, listNote } from '../utils/universes';
 import { GapAlert, GapSettings } from '../hooks/useAirGapScanner';
 import { enableSound, playAlert } from '../utils/alertSound';
 import { RealMarketDataService, WatchQuote } from '../services/realMarketData';
 import { COLS, Rect, Rects, compact, loadRects, rowsOf, saveRects } from '../utils/gridLayout';
+import { SCAN_TFS, asOfText, marketClosed, tfHint } from '../utils/airGapTimeframes';
+import type { AirGapCardData } from '../utils/airGapCard';
+import { AirGapCardDialog } from './AirGapCardDialog';
 import './AirGapDashboard.css';
 
 interface Props {
@@ -66,7 +69,7 @@ const along = (s: AirGapSetup) => {
   return span === 0 ? 0 : Math.max(0, Math.min(1, (s.price - s.stop) / span));
 };
 
-const Card: React.FC<{ s: AirGapSetup; n: number; onSelect: (sym: string) => void }> = ({ s, n, onSelect }) => {
+const Card: React.FC<{ s: AirGapSetup; n: number; onSelect: (sym: string) => void; onCard: () => void }> = ({ s, n, onSelect, onCard }) => {
   const long = s.side === 'long';
   const pctLeft = s.dailyAtr && s.atrLeft !== null ? Math.round((s.atrLeft / s.dailyAtr) * 100) : null;
   const progress = Math.max(0, Math.round(done(s) * 100));
@@ -79,6 +82,7 @@ const Card: React.FC<{ s: AirGapSetup; n: number; onSelect: (sym: string) => voi
         <span className={`agd-pill state ${s.state}`}>{s.state.toUpperCase()}</span>
         {!s.aligned && <span className="agd-pill warn">against trend</span>}
         <span className={`agd-src ${s.source}`}>{s.source === 'yahoo' ? 'Yahoo' : `${sourceLabel(s.source)} live`}</span>
+        <button type="button" className="agd-cardbtn" onClick={onCard} title={`Copy or download the ${s.symbol} idea as a card`}>🖼 Card</button>
       </div>
       <div className="agd-boxes">
         <div><small>NOW</small><b>${money(s.price)}</b></div>
@@ -116,6 +120,10 @@ const Card: React.FC<{ s: AirGapSetup; n: number; onSelect: (sym: string) => voi
  * and the ranked table. Panels can be switched between Full, Focus (cards and alerts) and Table layouts.
  */
 export const AirGapDashboard: React.FC<Props> = ({ settings, update, ranked, setups, progress, updatedAt, dataAsOf, breadth, marketBias, curls, board, clearBoard, listInfo, russell, onSelect, onClose }) => {
+  // the card on screen: a snapshot, so it does not change while the scan goes on
+  const [card, setCard] = useState<AirGapCardData | null>(null);
+  const closeCard = useCallback(() => setCard(null), []);
+  const cardBase = () => ({ list: UNIVERSES.find((u) => u.id === settings.universe)?.label ?? '', tf: settings.interval, madeAt: Date.now() });
   const [direction, setDirection] = useState<Direction>('all');
   const [layout, setLayout] = useState<Layout>(() => {
     try {
@@ -251,7 +259,12 @@ export const AirGapDashboard: React.FC<Props> = ({ settings, update, ranked, set
   const targets = board.filter((a) => a.type === 'target').length;
   const note = listNote(settings.universe, listInfo, russell);
   const upPct = breadth.total ? Math.round((breadth.up / breadth.total) * 100) : 0;
-  const closed = dataAsOf > 0 && Date.now() - dataAsOf > 25 * 60_000;
+  const closed = dataAsOf > 0 && marketClosed();
+  // what the filter chips leave, for a card's title
+  const side = direction === 'long' ? ' · bullish' : direction === 'short' ? ' · bearish' : direction === 'mine' ? ' · my list' : '';
+  const cardBtn = (show: boolean, data: () => AirGapCardData) => show && (
+    <button type="button" className="agd-cardbtn" onClick={() => setCard(data())} title="Copy or download this list as a card">🖼 Card</button>
+  );
 
   return (
     <div className="agd" role="dialog" aria-label="Air gap dashboard">
@@ -259,7 +272,7 @@ export const AirGapDashboard: React.FC<Props> = ({ settings, update, ranked, set
         <h2>↕ Air Gap scanner</h2>
         <span className="agd-status">
           {!settings.running ? 'Stopped' : scanning ? `Scanning ${progress.done} / ${progress.total}${progress.failed ? ` · ${progress.failed} skipped` : ''}${progress.minsLeft ? ` · about ${progress.minsLeft} min left` : ''}` : `${Object.keys(setups).length} with a gap · updated ${updatedAt ? clock(updatedAt) : '—'} ET`}
-          {closed ? ` · market closed (candles as of ${clock(dataAsOf)} ET, no alerts)` : ''}
+          {closed ? ` · market closed (candles as of ${asOfText(dataAsOf, settings.interval)})` : ''}
         </span>
         <div className="agd-grow" />
         <button type="button" className={`agd-run ${settings.running ? 'on' : ''}`} onClick={() => { if (!settings.running) enableSound(); update({ running: !settings.running }); }}>
@@ -276,8 +289,7 @@ export const AirGapDashboard: React.FC<Props> = ({ settings, update, ranked, set
         </div>
         <label>Candles
           <select value={settings.interval} onChange={(e) => update({ interval: e.target.value as GapSettings['interval'] })}>
-            <option value="5m">5 min</option>
-            <option value="15m">15 min</option>
+            {SCAN_TFS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
           </select>
         </label>
         <label>Min room
@@ -301,6 +313,7 @@ export const AirGapDashboard: React.FC<Props> = ({ settings, update, ranked, set
         </div>
       </div>
       {note && <div className="agd-source">{note}</div>}
+      {tfHint(settings.interval, progress.total) && <div className="agd-source warn">{tfHint(settings.interval, progress.total)}</div>}
 
       {(() => {
         const grab = (id: PanelId) => ({
@@ -315,7 +328,7 @@ export const AirGapDashboard: React.FC<Props> = ({ settings, update, ranked, set
         const bodies: Record<PanelId, React.ReactNode> = {
           curl: (
             <>
-              <h3 {...grab('curl')}>Possible 5/12 curl <small>{curlList.length} this bar{settings.curlSound ? ' · curl sound on' : ''}</small></h3>
+              <h3 {...grab('curl')}>Possible 5/12 curl <small>{curlList.length} this bar{settings.curlSound ? ' · curl sound on' : ''}</small>{cardBtn(curlList.length > 0, () => ({ ...cardBase(), kind: 'curls', rows: curlList }))}</h3>
               {curlList.length === 0 ? (
                 <div className="agd-empty">{settings.running ? 'No symbol has a 5 and 12 EMA about to cross right now.' : 'Press Scan now. Symbols whose 5 and 12 EMA are about to cross are listed here.'}</div>
               ) : (
@@ -355,17 +368,17 @@ export const AirGapDashboard: React.FC<Props> = ({ settings, update, ranked, set
       ),
       top3: (
         <>
-            <h3 {...grab('top3')}>Top 3 right now <small>rows 1–3 of the top {Math.min(10, list.length)}</small></h3>
+            <h3 {...grab('top3')}>Top 3 right now <small>rows 1–3 of the top {Math.min(10, list.length)}</small>{cardBtn(list.length > 0, () => ({ ...cardBase(), kind: 'setups', title: `Top 3 air gaps${side}`, rows: list.slice(0, 3) }))}</h3>
             {list.length === 0 ? (
               <div className="agd-empty">{settings.running ? (scanning ? 'Scanning…' : `No setup with at least ${settings.minRoomAtr} ATR of room right now.`) : 'Press Scan now. The best three air gaps appear here as cards.'}</div>
             ) : (
-              <div className="agd-cards">{list.slice(0, 3).map((s, i) => <Card key={s.symbol} s={s} n={i + 1} onSelect={onSelect} />)}</div>
+              <div className="agd-cards">{list.slice(0, 3).map((s, i) => <Card key={s.symbol} s={s} n={i + 1} onSelect={onSelect} onCard={() => setCard({ ...cardBase(), kind: 'idea', setup: s, rank: direction === 'all' ? i + 1 : undefined })} />)}</div>
             )}
         </>
       ),
       alerts: (
         <>
-          <h3 {...grab('alerts')}>Today's alerts</h3>
+          <h3 {...grab('alerts')}>Today's alerts{cardBtn(board.length > 0, () => ({ ...cardBase(), kind: 'alerts', rows: board }))}</h3>
           <div className="agd-counts">
             <span>Entries <b>{entries}</b></span>
             <span>Targets hit <b className="up">{targets}</b></span>
@@ -401,10 +414,14 @@ export const AirGapDashboard: React.FC<Props> = ({ settings, update, ranked, set
                 ))}
               </span>
               <button type="button" className="agd-more" onClick={() => setTableAll((v) => !v)}>{tableAll ? 'Show top 10' : 'Show all'}</button>
+              {cardBtn(tableRows.length > 0, () => ({
+                ...cardBase(), kind: 'setups', rows: tableRows.slice(0, 10),
+                title: `${sortBy === 'score' && sortDesc ? 'Top 10' : '10'} air gaps${side}${stateFilter === 'all' ? '' : ` · ${stateFilter === 'setup' ? 'forming' : stateFilter}`}`,
+              }))}
             </h3>
             <div className="agd-scroll">
               <table>
-                <thead><tr><th>#</th>{sortHead('symbol', 'Symbol')}<th>Side</th><th>State</th><th>Price</th><th>Entry</th><th>Stop</th><th>Target</th><th>Room</th>{sortHead('roomAtr', 'Room (ATR)')}{sortHead('rr', 'R/R')}{sortHead('reach', 'ATR left')}{sortHead('score', 'Strength')}<th>Source</th></tr></thead>
+                <thead><tr><th>#</th>{sortHead('symbol', 'Symbol')}<th>Side</th><th>State</th><th>Price</th><th>Entry</th><th>Stop</th><th>Target</th><th>Room</th>{sortHead('roomAtr', 'Room (ATR)')}{sortHead('rr', 'R/R')}{sortHead('reach', 'ATR left')}{sortHead('score', 'Strength')}<th>Source</th><th>Card</th></tr></thead>
                 <tbody>
                   {(tableAll ? tableRows.slice(0, 200) : tableRows.slice(0, 10)).map((s, i) => (
                     <tr key={s.symbol} onClick={() => onSelect(s.symbol)}>
@@ -422,9 +439,10 @@ export const AirGapDashboard: React.FC<Props> = ({ settings, update, ranked, set
                       <td className={s.reach !== null && s.reach >= 1 ? 'up' : 'down'}>{s.atrLeft === null ? '—' : `$${money(s.atrLeft)}`}</td>
                       <td>{s.score.toFixed(1)}</td>
                       <td><span className={`agd-src ${s.source}`}>{sourceLabel(s.source)}</span></td>
+                      <td><button type="button" className="agd-cardbtn" onClick={(e) => { e.stopPropagation(); setCard({ ...cardBase(), kind: 'idea', setup: s }); }} title={`Copy or download the ${s.symbol} idea as a card`} aria-label={`${s.symbol} card`}>🖼</button></td>
                     </tr>
                   ))}
-                  {list.length === 0 && <tr><td colSpan={14} className="agd-empty">Nothing to show yet.</td></tr>}
+                  {list.length === 0 && <tr><td colSpan={15} className="agd-empty">Nothing to show yet.</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -474,6 +492,8 @@ export const AirGapDashboard: React.FC<Props> = ({ settings, update, ranked, set
           </>
         );
       })()}
+
+      {card && <AirGapCardDialog data={card} onClose={closeCard} />}
 
       <div className="agd-note">
         Air gap: empty space between two EMA clouds. A rule-based screen of your data source's candles. Educational, not a prediction or advice.

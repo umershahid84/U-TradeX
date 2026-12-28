@@ -5,6 +5,7 @@ import { MoomooLists, NASDAQ_100, RUSSELL_3000, SP_500, UniverseId, loadRussell,
 import { enableSound, playAlert } from '../utils/alertSound';
 import { etClock } from '../utils/lateDay';
 import { closeMinutes, isTradingDay } from '../utils/marketCalendar';
+import { ScanTf, alertWindow, scanTf, toScanBars } from '../utils/airGapTimeframes';
 
 export interface GapAlert {
   id: string;
@@ -17,11 +18,13 @@ export interface GapAlert {
   targetLabel: string;
   roomAtr: number;
   time: number;
+  /** Candle size of the scan that raised it (missing on alerts from before this was stored) */
+  tf?: ScanTf;
 }
 
 export interface GapSettings {
   universe: UniverseId;
-  interval: '5m' | '15m';
+  interval: ScanTf;
   /** Fewest ATRs of empty space for an entry to count (and alert) */
   minRoomAtr: number;
   sound: boolean;
@@ -47,6 +50,19 @@ const loadSettings = (): GapSettings => {
 };
 
 const todayKey = () => `airGapAlerts:${etClock(Date.now()).date}`;
+/** Alerts already raised in the last days: a daily or 4-hour break must not alert again every morning */
+const loadSeen = (): string[] => {
+  const ids: string[] = [];
+  for (let i = 0; i < 7; i++) {
+    try {
+      const v = JSON.parse(localStorage.getItem(`airGapAlerts:${etClock(Date.now() - i * 86_400_000).date}`) ?? '[]');
+      if (Array.isArray(v)) ids.push(...v.map((a: GapAlert) => a.id));
+    } catch {
+      /* unreadable day */
+    }
+  }
+  return ids;
+};
 const loadBoard = (): GapAlert[] => {
   try {
     const v = JSON.parse(localStorage.getItem(todayKey()) ?? '[]');
@@ -99,7 +115,7 @@ export function useAirGapScanner({ watchlist, onAlert }: Options) {
   const watchRef = useRef(watchlist);
   watchRef.current = watchlist;
   const daily = useRef(new Map<string, { day: string; value: number | null }>());
-  const seen = useRef(new Set<string>(loadBoard().map((a) => a.id)));
+  const seen = useRef(new Set<string>(loadSeen()));
   const live = useRef<Record<string, AirGapSetup>>({});
 
   const update = useCallback((patch: Partial<GapSettings>) => {
@@ -115,11 +131,12 @@ export function useAirGapScanner({ watchlist, onAlert }: Options) {
     if (patch.sound) enableSound();
   }, []);
 
-  const raise = useCallback((a: Omit<GapAlert, 'id'>, breakTime: number | null) => {
-    const id = `${a.type}|${a.symbol}|${a.side}|${breakTime ?? 'x'}`;
+  const raise = useCallback((a: Omit<GapAlert, 'id' | 'tf'>, breakTime: number | null) => {
+    const tf = settingsRef.current.interval;
+    const id = `${a.type}|${a.symbol}|${a.side}|${breakTime ?? 'x'}|${tf}`;
     if (seen.current.has(id)) return;
     seen.current.add(id);
-    const alert: GapAlert = { ...a, id };
+    const alert: GapAlert = { ...a, id, tf };
     setBoard((b) => {
       const next = [alert, ...b].slice(0, 300);
       try {
@@ -138,7 +155,9 @@ export function useAirGapScanner({ watchlist, onAlert }: Options) {
     const market = RealMarketDataService.getInstance();
     const { interval } = settingsRef.current;
     // a full pass (hundreds of symbols) goes to Schwab when connected; the best candidates are re-read more often
-    const { bars, source } = await market.fetchChartWithSource(symbol, interval, interval === '5m' ? '5d' : '1mo', false, hot ? 'scan' : 'yahoo');
+    const spec = scanTf(interval);
+    const { bars: raw, source } = await market.fetchChartWithSource(symbol, spec.fetch, spec.range, false, hot ? 'scan' : 'yahoo');
+    const bars = toScanBars(interval, raw);
     const day = etClock(Date.now()).date;
     let d = daily.current.get(symbol);
     // the day's change, for the breadth line: last price against the previous session's close
@@ -155,7 +174,7 @@ export function useAirGapScanner({ watchlist, onAlert }: Options) {
       const key = `${symbol}|${curl.side}`;
       if (!curlSeen.current.has(key)) {
         curlSeen.current.add(key);
-        if (settingsRef.current.curlSound && Date.now() - curl.asOf < 8 * 300_000) playAlert('curl');
+        if (settingsRef.current.curlSound && Date.now() - curl.asOf < spec.ms + 8 * 300_000) playAlert('curl');
       }
     } else {
       delete curlMap.current[symbol];
@@ -185,12 +204,12 @@ export function useAirGapScanner({ watchlist, onAlert }: Options) {
         if (!isTradingDay(c.date) || c.minutes < 9 * 60 + 25 || c.minutes > closeMinutes(c.date)) return;
       }
       // only live data raises alerts: a closed market must not replay the last session's entries
-      const fresh = Date.now() - (s.breakTime ?? 0) < Math.max(barMs, 300_000) * 8;
+      const fresh = Date.now() - (s.breakTime ?? 0) < alertWindow(barMs);
       // a break counts once its candle has closed: a candle still forming can slip back into the cloud
       if (s.breakTime !== null && s.breakTime + barMs > Date.now()) return;
       if (s.state === 'entry' && s.roomAtr >= min && fresh) {
         raise({ type: 'entry', symbol: s.symbol, side: s.side, price: s.price, entry: s.entry, target: s.target, targetLabel: s.targetLabel, roomAtr: s.roomAtr, time: Date.now() }, s.breakTime);
-      } else if (s.state === 'target' && fresh && seen.current.has(`entry|${s.symbol}|${s.side}|${s.breakTime ?? 'x'}`)) {
+      } else if (s.state === 'target' && fresh && seen.current.has(`entry|${s.symbol}|${s.side}|${s.breakTime ?? 'x'}|${settingsRef.current.interval}`)) {
         raise({ type: 'target', symbol: s.symbol, side: s.side, price: s.price, entry: s.entry, target: s.target, targetLabel: s.targetLabel, roomAtr: s.roomAtr, time: Date.now() }, s.breakTime);
       }
     },
@@ -221,7 +240,7 @@ export function useAirGapScanner({ watchlist, onAlert }: Options) {
   useEffect(() => {
     if (!settings.running) return;
     let cancelled = false;
-    const barMs = settings.interval === '5m' ? 300_000 : 900_000;
+    const barMs = scanTf(settings.interval).ms;
 
     const pass = async (symbols: string[], full: boolean) => {
       let done = 0, failed = 0;
