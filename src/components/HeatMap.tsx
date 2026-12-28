@@ -2,12 +2,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { RealMarketDataService, ScanRow, type DataSource, sourceLabel } from '../services/realMarketData';
 import data from '../utils/sectors.json';
+import { STOCK_RANGE, byMove, heatPct as pct, renderHeatMapCard, type HeatMapCardData, type HeatSector as Sector, type HeatStock as Stock } from '../utils/heatMapCard';
 import { treemap } from '../utils/treemap';
+import { CardDialog, type CardTheme } from './CardDialog';
 import './HeatMap.css';
 
 interface Props { onSelect: (symbol: string) => void }
-interface Stock { symbol: string; size: number; name: string; price: number | null; change: number | null }
-interface Sector { name: string; size: number; change: number | null; up: number; down: number; stocks: Stock[] }
 
 const SECTORS = Object.entries(data.sectors as unknown as Record<string, [string, number][]>);
 const ALL = SECTORS.flatMap(([, l]) => l.map(([s]) => s));
@@ -19,10 +19,8 @@ const short = (s: string) => SHORT[s] ?? s;
 
 // OpenD, Schwab and Yahoo each limit how often they may be asked
 const refreshMs = (source: DataSource | undefined) => (source === 'yahoo' ? 60_000 : window.matchMedia('(max-width: 900px)').matches ? 30_000 : 20_000);
-const STOCK_RANGE = 3;
 const SECTOR_RANGE = 2;
 
-const pct = (n: number | null) => (n === null ? '—' : Math.abs(n) < 0.005 ? '0.00%' : `${n > 0 ? '+' : ''}${n.toFixed(2)}%`);
 const tone = (n: number | null) => (n === null || n === 0 ? '' : n > 0 ? 'up' : 'down');
 const fill = (n: number | null, range: number) => {
   if (n === null) return 'var(--hm-none)';
@@ -39,6 +37,7 @@ export const HeatMap: React.FC<Props> = ({ onSelect }) => {
   const [list, setList] = useState(false);
   const [ext, setExt] = useState(false);
   const [zoom, setZoom] = useState<string | null>(null);
+  const [card, setCard] = useState<HeatMapCardData | null>(null);
   const [tip, setTip] = useState<{ s: Stock; x: number; y: number } | null>(null);
 
   useEffect(() => {
@@ -99,7 +98,6 @@ export const HeatMap: React.FC<Props> = ({ onSelect }) => {
     };
   }).sort((a, b) => b.size - a.size), [rows, useExt]);
 
-
   // the size of the map on the screen decides how much detail fits
   const [size, setSize] = useState({ w: 0, h: 0 });
   const watcher = useRef<ResizeObserver | null>(null);
@@ -115,6 +113,16 @@ export const HeatMap: React.FC<Props> = ({ onSelect }) => {
   const shown = sector ? [sector] : sectors;
   const missing = shown.reduce((a, s) => a + s.stocks.filter((x) => x.change === null).length, 0);
   const up = shown.reduce((a, s) => a + s.up, 0), down = shown.reduce((a, s) => a + s.down, 0);
+
+  const makeCard = () => {
+    setTip(null);
+    setCard({
+      sectors: shown.map((s) => ({ ...s, name: short(s.name) })), one: !!sector, list,
+      source: `${source === 'yahoo' ? 'Delayed' : 'Live'}, ${sourceLabel(source!)}`, move: useExt ? 'Since close' : '', at: updatedAt,
+    });
+  };
+  const drawCard = useCallback((theme: CardTheme) => renderHeatMapCard(card!, { theme }), [card]);
+  const closeCard = useCallback(() => setCard(null), []);
 
   const pick = (s: string) => { setTip(null); setFull(false); onSelect(s); };
   const stockTile = (s: Stock, b: { x: number; y: number; w: number; h: number }) => {
@@ -166,7 +174,6 @@ export const HeatMap: React.FC<Props> = ({ onSelect }) => {
     });
   };
 
-  const byMove = <T extends { change: number | null }>(l: T[]) => [...l].sort((a, b) => (b.change ?? -1e9) - (a.change ?? -1e9));
   const table = (
     <div className="hm-list">
       {sector
@@ -197,6 +204,7 @@ export const HeatMap: React.FC<Props> = ({ onSelect }) => {
           <button type="button" aria-pressed={!list} onClick={() => setList(false)}>Map</button>
           <button type="button" aria-pressed={list} onClick={() => setList(true)}>List</button>
         </div>
+        {full && !!updatedAt && <button type="button" onClick={makeCard} aria-label="Copy or download" title="Copy or download this view as an image">⬇<span className="hm-word"> Copy / Download</span></button>}
         <button type="button" aria-label={full ? 'Close full screen' : 'Full screen'} title={full ? 'Close (Esc)' : 'Full screen'} onClick={() => { setTip(null); setFull((v) => !v); }}>{full ? '✕' : '⛶'}<span className="hm-word"> {full ? 'Close' : 'Full screen'}</span></button>
       </div>
       <div className="hm-status">
@@ -210,6 +218,7 @@ export const HeatMap: React.FC<Props> = ({ onSelect }) => {
           <small>S&amp;P 500 companies, sized by company size ({data.asOf}). A sector's move is the average of its companies, weighted by size.</small>
         </div>
       )}
+      {card && <CardDialog title={card.one ? `${card.sectors[0].name} heat map` : 'Sector heat map'} fileName={`heat-map${card.one ? `-${card.sectors[0].name.toLowerCase().replace(/[^a-z]+/g, '-')}` : ''}`} render={drawCard} onClose={closeCard} />}
       {tip && <div className="hm-tip" style={{ left: Math.min(tip.x + 14, window.innerWidth - 230), top: Math.min(tip.y + 14, window.innerHeight - 90) }}>
         <b>{tip.s.symbol}</b> <span className={tone(tip.s.change)}>{pct(tip.s.change)}</span>
         <small>{tip.s.name}</small>{tip.s.price !== null && <small>${tip.s.price.toFixed(2)}</small>}
