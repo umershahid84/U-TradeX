@@ -37,7 +37,8 @@ export interface GapSettings {
 
 const DEFAULTS: GapSettings = { universe: 'ndx', interval: '5m', minRoomAtr: 1.5, sound: true, curlSound: false, alertsFrom925: true, running: false };
 const KEY = 'airGapSettings';
-const CONCURRENCY = 6;
+// a browser keeps 6 connections to one address: two stay free for the chart and prices
+const CONCURRENCY = 4;
 const REFRESH_MS = 30_000;
 const FULL_EVERY_MS = 10 * 60_000;
 

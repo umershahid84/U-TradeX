@@ -95,15 +95,22 @@ const post = async (path: string, body: object): Promise<any> => {
   return j;
 };
 
+/** Sent on `window` when prices are available again after the bridge was away */
+export const DATA_BACK = 'u-tradex:data-back';
+// a busy moment (a scan fills the browser's few connections to the bridge) is not an absence: only this many misses in a row are
+const MISSES = 3;
+let misses = 0;
+
 export const checkBridge = async (): Promise<BridgeState> => {
   if (!bridgeMode) return state;
   try {
-    const r = await fetch(`${base()}/health`, { headers: token ? auth() : {}, signal: AbortSignal.timeout(address ? 15_000 : 8000) });
+    const r = await fetch(`${base()}/health`, { headers: token ? auth() : {}, priority: 'high', signal: AbortSignal.timeout(address ? 15_000 : 8000) });
     const j = await r.json();
     version = j.version ?? '';
+    misses = 0;
     set(j.app !== 'u-tradex-bridge' ? 'none' : j.paired ? 'ready' : 'unpaired');
   } catch {
-    set('none');
+    if (state !== 'ready' || ++misses >= MISSES) set('none');
   }
   return state;
 };

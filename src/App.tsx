@@ -31,7 +31,7 @@ import { FullName } from './components/FullName';
 import { LayoutMenu } from './components/LayoutMenu';
 import { SchwabButton } from './components/SchwabDialog';
 import { cloudOn } from './cloud/config';
-import { bridgeMode } from './cloud/bridge';
+import { DATA_BACK, bridgeMode } from './cloud/bridge';
 import { ConnectButton } from './cloud/BridgeDialog';
 import { LeftNav } from './components/LeftNav';
 import type { ChartUiCommand, ChartUiState } from './components/TradingChart';
@@ -182,6 +182,10 @@ const INTERVAL_NAME: Record<string, string> = {
   '10m': '10-minute', '15m': '15-minute', '30m': '30-minute', '1h': 'hourly', '4h': '4-hour', '1d': 'daily', '1wk': 'weekly', '1mo': 'monthly', '3mo': 'quarterly',
 };
 
+const TIMEFRAMES: TimeFrame[] = ['1s', '5s', '10s', '15s', '30s', '1m', '2m', '5m', '10m', '15m', '30m', '1h', '4h', 'D', 'W', 'M', '1Q', '1Y'];
+const TIME_RANGES: TimeRange[] = ['1D', '5D', '1M', '3M', '6M', 'YTD', '1Y', '5Y', 'MAX'];
+const oneOf = <T extends string>(list: T[], v: string, fallback: T): T => ((list as string[]).includes(v) ? (v as T) : fallback);
+
 const TAB_IDS: SidebarTab[] = ['watchlist', 'scanner', 'bots', 'trade', 'options', 'sentiment', 'politicians', 'airgaps', 'gatekeeper', 'backtest', 'heatmap'];
 
 const loadTab = (): SidebarTab => {
@@ -197,8 +201,20 @@ function App() {
   const [symbol, setSymbol] = useState(() => {
     return getStorageValue('lastViewedSymbol', 'AAPL');
   });
-  const [timeframe, setTimeframe] = useState<TimeFrame>('5m');
-  const [timeRange, setTimeRange] = useState<TimeRange>('1D');
+  // the chart opens the way it was left
+  const [timeframe, setTimeframe] = useState<TimeFrame>(() => oneOf(TIMEFRAMES, getStorageValue('lastTimeframe', ''), '5m'));
+  const [timeRange, setTimeRange] = useState<TimeRange>(() => oneOf(TIME_RANGES, getStorageValue('lastTimeRange', ''), '1D'));
+  useEffect(() => {
+    setStorageValue('lastTimeframe', timeframe);
+    setStorageValue('lastTimeRange', timeRange);
+  }, [timeframe, timeRange]);
+  // goes up when prices are available again after the data bridge was away: the chart then loads anew, everything else stays as it is
+  const [dataBack, setDataBack] = useState(0);
+  useEffect(() => {
+    const back = () => setDataBack((n) => n + 1);
+    window.addEventListener(DATA_BACK, back);
+    return () => window.removeEventListener(DATA_BACK, back);
+  }, []);
   const [chartData, setChartData] = useState<ChartData[]>([]);
   const [currentPrice, setCurrentPrice] = useState<number>(0);
   // the symbol the candles on screen belong to: a chart for another symbol is never given them
@@ -231,8 +247,24 @@ function App() {
       /* storage unavailable */
     }
   }, []);
+  // changed in another tab, or taken over from another device
+  useEffect(() => {
+    const take = (e: StorageEvent) => {
+      if (e.key !== 'tpslLevels') return;
+      try {
+        const next = new Map((JSON.parse(e.newValue || '[]') as TakeProfitStopLoss[]).filter((t) => t && typeof t.symbol === 'string').map((t) => [t.symbol, t]));
+        tpslRef.current = next;
+        setTpslSettings(next);
+      } catch {
+        /* unreadable: keep ours */
+      }
+    };
+    window.addEventListener('storage', take);
+    return () => window.removeEventListener('storage', take);
+  }, []);
   // On by default so pre-market and after-hours trading shows on the chart
-  const [includeAfterHours, setIncludeAfterHours] = useState(true);
+  const [includeAfterHours, setIncludeAfterHours] = useState(() => getStorageValue('extendedHours', 'true') !== 'false');
+  useEffect(() => setStorageValue('extendedHours', String(includeAfterHours)), [includeAfterHours]);
   const [quoteDetails, setQuoteDetails] = useState<QuoteDetails | null>(null);
   // where the chart's candles came from (Moomoo, Moomoo + Yahoo history, or Yahoo)
   const [chartSource, setChartSource] = useState('');
@@ -247,7 +279,11 @@ function App() {
   const isMobile = useIsMobile();
   const [tab, setTab] = useState<SidebarTab>(loadTab);
   // Phones show either the chart or one tab at a time, switched from the bottom bar
-  const [mobileView, setMobileView] = useState<'chart' | 'positions' | SidebarTab>('chart');
+  const [mobileView, setMobileView] = useState<'chart' | 'positions' | SidebarTab>(() => {
+    const v = sessionStorage.getItem('mobileView') ?? '';
+    return v === 'positions' || (TAB_IDS as string[]).includes(v) ? (v as 'positions' | SidebarTab) : 'chart';
+  });
+  useEffect(() => sessionStorage.setItem('mobileView', mobileView), [mobileView]);
   const navRef = useRef<HTMLElement>(null);
   // slide the phone's bottom bar so the open view is in sight
   useEffect(() => {
@@ -461,7 +497,7 @@ function App() {
     };
 
     loadData();
-  }, [symbol, timeframe, timeRange, includeAfterHours]);
+  }, [symbol, timeframe, timeRange, includeAfterHours, dataBack]);
 
   // The price subscriptions below must not restart whenever these callbacks are recreated (that happens on most
   // renders): a restart drops the live stream and reconnects. They read the newest callbacks through this ref.

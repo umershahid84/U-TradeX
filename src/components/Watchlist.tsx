@@ -53,6 +53,13 @@ export const Watchlist: React.FC<WatchlistProps> = ({ activeSymbol, onSelect }) 
     }
   }, [symbols]);
 
+  // changed in another tab, or taken over from another device
+  useEffect(() => {
+    const take = (e: StorageEvent) => { if (e.key === STORAGE_KEY && e.newValue) setSymbols(load()); };
+    window.addEventListener('storage', take);
+    return () => window.removeEventListener('storage', take);
+  }, []);
+
   // Poll quotes for the whole list in one request, pausing while the tab is hidden
   useEffect(() => {
     if (!symbols.length) {

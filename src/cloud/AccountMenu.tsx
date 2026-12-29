@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Icon } from '../components/Icon';
 import { useSession } from './session';
-import { clearNotice, onSync, syncNotice, syncStatus } from './sync';
+import { clearNotice, onSync, settingsLater, settingsWaiting, syncNotice, syncStatus } from './sync';
 import './cloud.css';
 
 const STATUS = { saved: 'Everything is saved to your account', saving: 'Saving…', offline: 'Not saved yet: no connection. It is kept here and saved when the connection returns.' };
@@ -11,6 +11,7 @@ export const AccountMenu: React.FC = () => {
   const session = useSession();
   const status = useSyncExternalStore(onSync, syncStatus);
   const notice = useSyncExternalStore(onSync, syncNotice);
+  const waiting = useSyncExternalStore(onSync, settingsWaiting);
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<'menu' | 'password' | 'delete'>('menu');
   const [text, setText] = useState('');
@@ -63,6 +64,13 @@ export const AccountMenu: React.FC = () => {
         </div>
       )}
       {notice && <div className="acc-notice" role="alert">{notice}<button type="button" onClick={clearNotice}>OK</button></div>}
+      {!notice && waiting && (
+        <div className="acc-notice" role="status">
+          Settings were changed on another device. Refresh when it suits you to see them here.
+          <button type="button" onClick={() => window.location.reload()}>Refresh</button>
+          <button type="button" className="quiet" onClick={settingsLater}>Later</button>
+        </div>
+      )}
     </div>
   );
 };

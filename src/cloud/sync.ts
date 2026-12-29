@@ -12,6 +12,8 @@ const KEYS = [
   'airGapDashLayout', 'airGapDashLocked', 'airGapRussell', 'priceAlerts', 'uiSettings', 'drawStyles', 'drawMagnet',
 ];
 const PREFIXES = ['appGrid:', 'airGapDashGrid:', 'drawings:'];
+/** The open app takes these over from another device on its own (each listens for the 'storage' event) */
+const LIVE = new Set([ACCOUNT, 'tpslLevels', 'watchlist', 'priceAlerts']);
 /** The other device wins here: these belong to trades already made */
 const CRITICAL = new Set([ACCOUNT, 'tpslLevels', 'orbBotFired', 'orbBotOpen']);
 
@@ -54,6 +56,11 @@ const listeners = new Set<() => void>();
 const tell = () => listeners.forEach((f) => f());
 export const syncStatus = () => status;
 export const syncNotice = () => notice;
+/** Settings another device changed: shown after a refresh, which is the user's to choose. The app never reloads by itself for them. */
+let waiting: Record<string, number> = {};
+let later: Record<string, number> = {};
+export const settingsWaiting = () => Object.keys(waiting).some((k) => later[k] !== waiting[k]);
+export const settingsLater = () => { later = { ...waiting }; tell(); };
 export const clearNotice = () => { notice = ''; tell(); };
 export const onSync = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 const setStatus = (s: SyncStatus) => { if (s !== status) { status = s; tell(); } };
@@ -72,7 +79,7 @@ const adopt = (m: Meta, row: Row) => {
   }
   put(row.key, value);
   m.items[row.key] = { rev: row.rev, sig: signature(row.key, value) };
-  if (row.key === ACCOUNT && value) window.dispatchEvent(new StorageEvent('storage', { key: ACCOUNT, newValue: value, oldValue: old }));
+  if (LIVE.has(row.key) && value !== old) window.dispatchEvent(new StorageEvent('storage', { key: row.key, newValue: value || null, oldValue: old }));
 };
 
 const fetchRows = async (keys?: string[]): Promise<Row[]> => {
@@ -101,9 +108,8 @@ const dirtyKeys = (m: Meta) => {
 
 const CHANGED_ELSEWHERE = 'Your paper account was changed on another device at the same time. This screen now shows that newer version, so the last trade or edit made here may need to be done again.';
 
-/** Saves what changed here. True when the page must reload to show something taken from another device. */
-const push = async (m: Meta): Promise<boolean> => {
-  let reload = false;
+/** Saves what changed here */
+const push = async (m: Meta): Promise<void> => {
   for (const key of dirtyKeys(m)) {
     setStatus('saving');
     const value = localStorage.getItem(key) ?? '';
@@ -121,7 +127,7 @@ const push = async (m: Meta): Promise<boolean> => {
       else if (CRITICAL.has(key)) {
         adopt(m, row);
         writeMeta(m);
-        if (key === ACCOUNT) { notice = CHANGED_ELSEWHERE; tell(); } else reload = true;
+        if (key === ACCOUNT) { notice = CHANGED_ELSEWHERE; tell(); }
         continue;
       } else rev = await save(key, value, row.rev);
       if (rev === null) continue; // again next time
@@ -129,38 +135,47 @@ const push = async (m: Meta): Promise<boolean> => {
     m.items[key] = { rev, sig };
     writeMeta(m);
   }
-  return reload;
 };
 
-/** Takes what other devices saved. Settings need a reload to show, so they are only taken when `settings` is set. */
-const pull = async (m: Meta, settings: boolean): Promise<boolean> => {
+/**
+ * Takes what other devices saved. `opening`: the app is not open yet, so everything is taken. Otherwise only what the open app can take
+ * over; with `look`, other settings that differ are noted for the user (settingsWaiting).
+ */
+const pull = async (m: Meta, opening: boolean, look = false): Promise<void> => {
   const { data, error } = await supabase.from('user_state').select('key,rev');
   if (error) throw error;
-  const newer = (data as { key: string; rev: number }[]).filter((r) => r.rev !== (m.items[r.key]?.rev ?? 0) && synced(r.key) && (settings || r.key === ACCOUNT)).map((r) => r.key);
-  if (!newer.length) return false;
+  const newer = (data as { key: string; rev: number }[]).filter((r) => r.rev !== (m.items[r.key]?.rev ?? 0) && synced(r.key) && (opening || look || LIVE.has(r.key))).map((r) => r.key);
   const dirty = new Set(dirtyKeys(m));
-  let reload = false;
-  for (const row of await fetchRows(newer)) {
-    if (dirty.has(row.key)) continue; // changed on both: push() settles it
-    const same = signature(row.key, localStorage.getItem(row.key) ?? '') === signature(row.key, row.value);
-    adopt(m, row);
-    if (!same && row.key !== ACCOUNT) reload = true;
+  const wait: Record<string, number> = {};
+  if (newer.length) {
+    // the account first: levels belong to positions
+    const rows = (await fetchRows(newer)).sort((a, b) => Number(b.key === ACCOUNT) - Number(a.key === ACCOUNT));
+    for (const row of rows) {
+      if (dirty.has(row.key)) continue; // changed on both: push() settles it
+      // its account is still to be settled: levels taken now would be dropped for want of their position
+      if (row.key === 'tpslLevels' && dirty.has(ACCOUNT) && newer.includes(ACCOUNT)) continue;
+      const same = signature(row.key, localStorage.getItem(row.key) ?? '') === signature(row.key, row.value);
+      if (opening || same || LIVE.has(row.key)) adopt(m, row);
+      else wait[row.key] = row.rev;
+    }
+    writeMeta(m);
   }
-  writeMeta(m);
-  return reload;
+  if (look) {
+    waiting = wait;
+    tell();
+  }
 };
 
 let userId = '';
 let stopped = true;
 /** One tab at a time; the others skip their turn */
-const turn = async (work: (m: Meta) => Promise<boolean>): Promise<void> => {
+const turn = async (work: (m: Meta) => Promise<void>): Promise<void> => {
   const run = async () => {
     const m = readMeta();
     if (stopped || !m || m.userId !== userId) return;
     try {
-      const reload = await work(m);
+      await work(m);
       setStatus('saved');
-      if (reload && !stopped) window.location.reload();
     } catch (e) {
       console.warn('[sync]', e);
       setStatus('offline');
@@ -175,17 +190,16 @@ export const startSync = (user: string) => {
   stopped = false;
   let busy = false;
   let lastPull = Date.now();
-  const once = async (settings: boolean, force = false) => {
+  const once = async (look: boolean, force = false) => {
     if (busy) return;
     busy = true;
     try {
       await turn(async (m) => {
-        let reload = false;
         if (force || Date.now() - lastPull > 60_000) {
           lastPull = Date.now();
-          reload = await pull(m, settings);
+          await pull(m, false, look);
         }
-        return (await push(m)) || reload;
+        await push(m);
       });
     } finally {
       busy = false;

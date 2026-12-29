@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { bridgeAddress, bridgeMode, bridgePaired, bridgeSettings, bridgeState, bridgeVersion, checkBridge, onBridge, pairBridge, unpairBridge, type BridgeState, cleanAddress, dropOffer, phoneOffer } from './bridge';
+import React, { useEffect, useRef, useState } from 'react';
+import { DATA_BACK, bridgeAddress, bridgeMode, bridgePaired, bridgeSettings, bridgeState, bridgeVersion, checkBridge, onBridge, pairBridge, unpairBridge, type BridgeState, cleanAddress, dropOffer, phoneOffer } from './bridge';
 import { PhoneAccessPanel } from './PhoneAccess';
 import './cloud.css';
 
@@ -14,7 +14,7 @@ export const useBridge = (): BridgeState => {
   return s;
 };
 
-/** Keeps an eye on the bridge; the page starts afresh once data becomes available */
+/** Keeps an eye on the bridge. The page starts afresh after pairing; when a paired bridge comes back, the open page carries on. */
 export const useBridgeWatch = () => {
   const state = useBridge();
   const [first] = useState(() => bridgePaired());
@@ -25,9 +25,17 @@ export const useBridgeWatch = () => {
     return () => clearInterval(t);
   }, [state]);
   const [missed, setMissed] = useState(!first);
+  const away = useRef(false);
   useEffect(() => {
-    if (state === 'none' || state === 'unpaired') setMissed(true);
-    if (state === 'ready' && missed && bridgeMode) window.location.reload();
+    if (!bridgeMode) return;
+    if (state === 'unpaired') setMissed(true);
+    if (state === 'none') away.current = true;
+    if (state !== 'ready') return;
+    if (missed) window.location.reload();
+    else if (away.current) {
+      away.current = false;
+      window.dispatchEvent(new Event(DATA_BACK));
+    }
   }, [state, missed]);
   return state;
 };

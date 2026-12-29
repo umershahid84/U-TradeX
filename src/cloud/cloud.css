@@ -56,3 +56,4 @@
 .br-qr { width: 190px; height: 190px; flex: none; border-radius: 8px; }
 .br-phone dl { margin: 0; min-width: 0; flex: 1 1 160px; } .br-phone dt { color: var(--muted); font-size: calc(12px * var(--fs)); } .br-phone dd { margin: 0 0 10px; color: var(--strong); font-weight: 600; overflow-wrap: anywhere; user-select: all; }
 .br-link { margin-top: 10px; padding: 4px 0; background: none; border: none; color: var(--accent); font-size: calc(13px * var(--fs)); cursor: pointer; text-align: left; }
+.acc-notice button.quiet { background: var(--raised); color: var(--text); }

@@ -52,6 +52,13 @@ export const usePriceAlerts = () => {
     }
   }, [alerts]);
 
+  // changed in another tab, or taken over from another device
+  useEffect(() => {
+    const take = (e: StorageEvent) => { if (e.key === STORAGE_KEY && e.newValue !== JSON.stringify(alertsRef.current)) setAlerts(load()); };
+    window.addEventListener('storage', take);
+    return () => window.removeEventListener('storage', take);
+  }, []);
+
   const dismissToast = useCallback((id: string) => setToasts((t) => t.filter((x) => x.id !== id)), []);
 
   const pushToast = useCallback((title: string, body = '', symbol?: string) => {
