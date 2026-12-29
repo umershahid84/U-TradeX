@@ -632,34 +632,58 @@ export const toSchwabSymbol = (s: string | undefined): string | null => {
   return /^[A-Z][A-Z.\-]{0,9}$/.test(t) ? t.replace('-', '/') : null;
 };
 
-const stockBody = (symbol: string, q: any, prepost: boolean, now = Date.now()) => {
+/** A trade as Schwab reports it, with its time in ms (null when the time is missing) */
+interface Trade { price: number; at: number | null }
+const tradeOf = (price: unknown, at: unknown): Trade | null => {
+  const p = n(price), t = n(at);
+  return p !== null && p > 0 ? { price: p, at: t && t > 0 ? (t < 1e12 ? t * 1000 : t) : null } : null;
+};
+
+/**
+ * One Schwab quote, shaped like the /api/quote response. The reply holds up to three "last prices" (the quote's own, the regular
+ * session's and the extended session's) and an old one is not cleared: after the close, "extended" can still hold a trade from the
+ * morning. So outside regular hours the newest trade wins, by its time, and it is filed under the session it was made in.
+ * `candle` is the latest one-minute close, for when no reported trade is recent.
+ */
+export const stockBody = (symbol: string, q: any, prepost: boolean, now = Date.now(), candle: Trade | null = null) => {
   const quote = q?.quote ?? {};
-  const regular = n(quote.lastPrice) ?? n(quote.mark) ?? n(quote.closePrice);
-  if (!regular || regular <= 0) return null;
-  const prev = n(quote.closePrice);
   const session = sessionAt(now);
-  const ext = q?.extended ?? {};
-  const extPrice = n(ext.lastPrice);
+  const open = session === 'regular';
+  const last = tradeOf(quote.lastPrice, quote.tradeTime) ?? tradeOf(quote.mark, null) ?? tradeOf(quote.closePrice, null);
+  if (!last) return null;
+  const reg = tradeOf(q?.regular?.regularMarketLastPrice, q?.regular?.regularMarketTradeTime);
+  const regular = open ? last.price : reg?.price ?? last.price;
+  const prev = n(quote.closePrice);
+  const regChange = open || !reg ? n(quote.netChange) : n(q.regular.regularMarketNetChange);
+  const change = regChange ?? (prev ? regular - prev : null);
+  let newest = last;
+  if (!open) {
+    for (const t of [reg, tradeOf(q?.extended?.lastPrice, q?.extended?.tradeTime), candle]) {
+      if (t && t.at !== null && t.at <= now + 60_000 && t.at > (newest.at ?? 0)) newest = t;
+    }
+  }
   const body: any = {
     symbol,
     name: typeof q?.reference?.description === 'string' ? tidyName(q.reference.description) : undefined,
-    price: regular,
-    marketState: session === 'regular' ? 'REGULAR' : session === 'pre' ? 'PRE' : session === 'post' ? 'POST' : session === 'overnight' ? 'OVERNIGHT' : 'CLOSED',
-    timestamp: n(quote.quoteTime) ?? now,
+    price: prepost ? newest.price : regular,
+    marketState: open ? 'REGULAR' : session === 'pre' ? 'PRE' : session === 'post' ? 'POST' : session === 'overnight' ? 'OVERNIGHT' : 'CLOSED',
+    timestamp: newest.at ?? n(quote.quoteTime) ?? now,
     source: 'schwab' as const,
     regularPrice: regular,
-    regularChange: n(quote.netChange) ?? (prev ? regular - prev : null),
-    regularChangePercent: n(quote.netPercentChange) ?? (prev ? ((regular - prev) / prev) * 100 : null),
+    regularChange: change,
+    regularChangePercent: change !== null && regular - change > 0 ? (change / (regular - change)) * 100 : null,
     previousClose: prev,
     preMarketPrice: null, preMarketChange: null, preMarketChangePercent: null,
     postMarketPrice: null, postMarketChange: null, postMarketChangePercent: null,
   };
-  if (extPrice && extPrice > 0 && session !== 'regular') {
-    const chg = extPrice - regular, pct = regular ? (chg / regular) * 100 : 0;
-    const slot = session === 'pre' ? 'preMarket' : session === 'post' ? 'postMarket' : null;
-    if (slot) { body[`${slot}Price`] = extPrice; body[`${slot}Change`] = chg; body[`${slot}ChangePercent`] = pct; }
-    else { body.overnightPrice = extPrice; body.overnightChange = chg; body.overnightChangePercent = pct; }
-    if (prepost) body.price = extPrice;
+  // futures and indices have no separate sessions here
+  const slot = open || newest.at === null || /^\^|=F$/.test(symbol) ? null
+    : ({ pre: 'preMarket', post: 'postMarket', overnight: 'overnight' } as Record<string, string>)[sessionAt(newest.at)];
+  if (slot) {
+    const chg = newest.price - regular;
+    body[`${slot}Price`] = newest.price;
+    body[`${slot}Change`] = chg;
+    body[`${slot}ChangePercent`] = (chg / regular) * 100;
   }
   return body;
 };
@@ -668,6 +692,20 @@ const stockBody = (symbol: string, q: any, prepost: boolean, now = Date.now()) =
 export function withSchwabOnly(client: SchwabClient): RouteFn {
   const no = (error: string): ApiResult => ({ status: 503, body: { error } });
   const names = new Map<string, string>();
+  // asked at most every 15 s for a symbol, so a quiet stock does not use up Schwab's request limit
+  const minutes = new Map<string, { asked: number; trade: Trade | null }>();
+  const latestMinute = async (sym: string): Promise<Trade | null> => {
+    const had = minutes.get(sym);
+    if (had && Date.now() - had.asked < 15_000) return had.trade;
+    if (minutes.size > 200) minutes.clear();
+    const entry = { asked: Date.now(), trade: had?.trade ?? null };
+    minutes.set(sym, entry);
+    try {
+      const bar = (await schwabCandles(client, sym, '1m', '1d', true)).at(-1);
+      if (bar) entry.trade = { price: bar.close, at: bar.time };
+    } catch { /* the quote's own price stays */ }
+    return entry.trade;
+  };
   return async (p, query) => {
     const name = p.replace(/^\/+|\/+$/g, '');
     if (!client.connected) return no('Schwab: not connected (Data menu > Schwab login)');
@@ -675,8 +713,14 @@ export function withSchwabOnly(client: SchwabClient): RouteFn {
       if (name === 'quote') {
         const sym = toSchwabSymbol(query.symbol);
         if (!sym) return no(`Schwab has no quote for ${query.symbol}`);
-        const j = await client.get('/quotes', { symbols: sym, fields: 'quote,reference,extended' });
-        const b = stockBody(query.symbol!.trim(), j?.[sym], query.prepost === 'true');
+        const j = await client.get('/quotes', { symbols: sym, fields: 'quote,reference,extended,regular' });
+        const prepost = query.prepost === 'true';
+        let b = stockBody(query.symbol!.trim(), j?.[sym], prepost);
+        // no trade in the last two minutes outside regular hours: the one-minute candles may know a newer one
+        if (b && prepost && !/^[$/]/.test(sym) && !['regular', 'closed'].includes(sessionAt(Date.now())) && Date.now() - b.timestamp > 120_000) {
+          const c = await latestMinute(sym);
+          if (c) b = stockBody(query.symbol!.trim(), j?.[sym], prepost, Date.now(), c);
+        }
         return b ? { status: 200, body: b, cacheSeconds: 1 } : no(`Schwab returned no price for ${query.symbol}`);
       }
       if (name === 'quotes') {
@@ -686,7 +730,7 @@ export function withSchwabOnly(client: SchwabClient): RouteFn {
         const quotes: any[] = [];
         const keys = [...map.keys()];
         for (let i = 0; i < keys.length; i += 100) {
-          const j = await client.get('/quotes', { symbols: keys.slice(i, i + 100).join(','), fields: 'quote,reference,extended' });
+          const j = await client.get('/quotes', { symbols: keys.slice(i, i + 100).join(','), fields: 'quote,reference,extended,regular' });
           for (const k of keys.slice(i, i + 100)) {
             const b = stockBody(map.get(k)!, j?.[k], false);
             if (!b) continue;
@@ -746,7 +790,7 @@ export function withSchwabOnly(client: SchwabClient): RouteFn {
         const session = sessionAt(Date.now());
         const rows: any[] = [];
         for (let i = 0; i < keys.length; i += 150) {
-          const j = await client.get('/quotes', { symbols: keys.slice(i, i + 150).join(','), fields: 'quote,reference,extended,fundamental' });
+          const j = await client.get('/quotes', { symbols: keys.slice(i, i + 150).join(','), fields: 'quote,reference,extended,regular,fundamental' });
           for (const k of keys.slice(i, i + 150)) {
             const b = stockBody(map.get(k)!, j?.[k], true);
             if (!b) continue;
