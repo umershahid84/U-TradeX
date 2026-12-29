@@ -16,6 +16,8 @@ interface Props {
   update: (patch: Partial<GapSettings>) => void;
   ranked: AirGapSetup[];
   setups: Record<string, AirGapSetup>;
+  /** On, but the data source stopped answering */
+  stalled: boolean;
   progress: { done: number; total: number; failed: number; minsLeft: number };
   russell: string[];
   updatedAt: number;
@@ -119,7 +121,7 @@ const Card: React.FC<{ s: AirGapSetup; n: number; onSelect: (sym: string) => voi
  * A full-screen air gap dashboard: markets and breadth, the best three setups as cards, today's alerts with live status,
  * and the ranked table. Panels can be switched between Full, Focus (cards and alerts) and Table layouts.
  */
-export const AirGapDashboard: React.FC<Props> = ({ settings, update, ranked, setups, progress, updatedAt, dataAsOf, breadth, marketBias, curls, board, clearBoard, listInfo, russell, onSelect, onClose }) => {
+export const AirGapDashboard: React.FC<Props> = ({ settings, update, ranked, setups, progress, stalled, updatedAt, dataAsOf, breadth, marketBias, curls, board, clearBoard, listInfo, russell, onSelect, onClose }) => {
   // the card on screen: a snapshot, so it does not change while the scan goes on
   const [card, setCard] = useState<AirGapCardData | null>(null);
   const closeCard = useCallback(() => setCard(null), []);
@@ -271,7 +273,7 @@ export const AirGapDashboard: React.FC<Props> = ({ settings, update, ranked, set
       <div className="agd-bar">
         <h2>↕ Air Gap scanner</h2>
         <span className="agd-status">
-          {!settings.running ? 'Stopped' : scanning ? `Scanning ${progress.done} / ${progress.total}${progress.failed ? ` · ${progress.failed} skipped` : ''}${progress.minsLeft ? ` · about ${progress.minsLeft} min left` : ''}` : `${Object.keys(setups).length} with a gap · updated ${updatedAt ? clock(updatedAt) : '—'} ET`}
+          {!settings.running ? 'Stopped' : stalled ? 'The data source is not answering. The scan is still on and tries again every 30 seconds.' : scanning ? `Scanning ${progress.done} / ${progress.total}${progress.failed ? ` · ${progress.failed} skipped` : ''}${progress.minsLeft ? ` · about ${progress.minsLeft} min left` : ''}` : `${Object.keys(setups).length} with a gap · updated ${updatedAt ? clock(updatedAt) : '—'} ET`}
           {closed ? ` · market closed (candles as of ${asOfText(dataAsOf, settings.interval)})` : ''}
         </span>
         <div className="agd-grow" />

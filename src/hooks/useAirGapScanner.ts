@@ -41,9 +41,42 @@ const CONCURRENCY = 6;
 const REFRESH_MS = 30_000;
 const FULL_EVERY_MS = 10 * 60_000;
 
+/** This many symbols failing in a row means the data source is away, not that the symbols are bad */
+const FAILS_IN_A_ROW = 18;
+
+// The page can reload under a running scan (settings from another device, the data bridge coming back, a refresh, a tab the browser put to
+// sleep). This tab then remembers that it was scanning and what it had found, and carries on. A newly opened tab still starts stopped.
+const RUN_KEY = 'airGapRunning';
+const KEPT_KEY = 'airGapKept';
+interface Kept {
+  at: number;
+  universe: UniverseId;
+  interval: ScanTf;
+  lastFull: number;
+  setups: Record<string, AirGapSetup>;
+  curls: Record<string, CurlSetup>;
+  changes: Record<string, number>;
+}
+const wasRunning = () => {
+  try {
+    return sessionStorage.getItem(RUN_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+const loadKept = (): Kept | null => {
+  try {
+    const k = JSON.parse(sessionStorage.getItem(KEPT_KEY) ?? 'null') as Kept | null;
+    sessionStorage.removeItem(KEPT_KEY);
+    return k && wasRunning() && Date.now() - k.at < FULL_EVERY_MS ? k : null;
+  } catch {
+    return null;
+  }
+};
+
 const loadSettings = (): GapSettings => {
   try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}'), running: false };
+    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}'), running: wasRunning() };
   } catch {
     return DEFAULTS;
   }
@@ -117,6 +150,25 @@ export function useAirGapScanner({ watchlist, onAlert }: Options) {
   const daily = useRef(new Map<string, { day: string; value: number | null; at: number }>());
   const seen = useRef(new Set<string>(loadSeen()));
   const live = useRef<Record<string, AirGapSetup>>({});
+  const kept = useRef<Kept | null>(null);
+  const lastFullRef = useRef(0);
+  // the data source stopped answering: the scan is still on and tries again
+  const [stalled, setStalled] = useState(false);
+  useEffect(() => {
+    kept.current = loadKept() ?? kept.current;
+    const keep = () => {
+      const { running, universe, interval } = settingsRef.current;
+      if (!running) return;
+      try {
+        const k: Kept = { at: Date.now(), universe, interval, lastFull: lastFullRef.current, setups: live.current, curls: curlMap.current, changes: changes.current };
+        sessionStorage.setItem(KEPT_KEY, JSON.stringify(k));
+      } catch {
+        /* no room: the scan starts over */
+      }
+    };
+    window.addEventListener('pagehide', keep);
+    return () => window.removeEventListener('pagehide', keep);
+  }, []);
 
   const update = useCallback((patch: Partial<GapSettings>) => {
     setSettings((s) => {
@@ -128,6 +180,14 @@ export function useAirGapScanner({ watchlist, onAlert }: Options) {
       }
       return next;
     });
+    if (patch.running !== undefined) {
+      try {
+        if (patch.running) sessionStorage.setItem(RUN_KEY, '1');
+        else sessionStorage.removeItem(RUN_KEY);
+      } catch {
+        /* storage unavailable */
+      }
+    }
     if (patch.sound) enableSound();
   }, []);
 
@@ -244,8 +304,9 @@ export function useAirGapScanner({ watchlist, onAlert }: Options) {
     let cancelled = false;
     const barMs = scanTf(settings.interval).ms;
 
-    const pass = async (symbols: string[], full: boolean) => {
-      let done = 0, failed = 0;
+    /** False when the data source did not answer, so the pass was given up */
+    const pass = async (symbols: string[], full: boolean): Promise<boolean> => {
+      let done = 0, failed = 0, inARow = 0;
       const queue = [...symbols];
       const again: string[] = [];
       const startedAt = Date.now();
@@ -265,7 +326,7 @@ export function useAirGapScanner({ watchlist, onAlert }: Options) {
         if (full) setProgress({ done, total: symbols.length, failed, minsLeft });
       };
       const worker = async () => {
-        while (!cancelled) {
+        while (!cancelled && inARow < FAILS_IN_A_ROW) {
           // a long list takes many minutes: re-read the best candidates in between, so their entries are not missed
           if (full && Date.now() - lastHot > 120_000) {
             lastHot = Date.now();
@@ -277,11 +338,15 @@ export function useAirGapScanner({ watchlist, onAlert }: Options) {
           if (!sym) return;
           try {
             const s = await scanSymbol(sym, !full || !!repeat);
+            if (cancelled) return;
+            inARow = 0;
+            setStalled(false);
             if (s) {
               live.current[sym] = s;
               handle(s, barMs);
             } else delete live.current[sym];
           } catch {
+            inARow++;
             if (!repeat) failed++;
           }
           if (!repeat) done++;
@@ -289,36 +354,53 @@ export function useAirGapScanner({ watchlist, onAlert }: Options) {
         }
       };
       await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+      if (cancelled) return true;
       flush(true);
+      const ok = inARow < FAILS_IN_A_ROW && (done === 0 || failed < done);
+      setStalled(!ok);
+      return ok;
     };
 
     (async () => {
       await loadLists();
       if (cancelled) return;
-      live.current = {};
-      changes.current = {};
-      curlMap.current = {};
-      curlSeen.current.clear();
-      setSetups({});
-      setCurls([]);
-      let lastFull = 0;
+      const k = kept.current;
+      kept.current = null;
+      const carryOn = k && k.universe === settings.universe && k.interval === settings.interval ? k : null;
+      live.current = carryOn?.setups ?? {};
+      changes.current = carryOn?.changes ?? {};
+      curlMap.current = carryOn?.curls ?? {};
+      curlSeen.current = new Set(Object.values(curlMap.current).map((c) => `${c.symbol}|${c.side}`));
+      setSetups({ ...live.current });
+      setCurls(Object.values(curlMap.current).sort((x, y) => x.gapAtr - y.gapAtr));
+      setStalled(false);
+      if (carryOn) setUpdatedAt(carryOn.at);
+      // 0 = a full pass is due; only a full pass that finished counts
+      lastFullRef.current = carryOn?.lastFull ?? 0;
       let fullEvery = FULL_EVERY_MS;
       while (!cancelled) {
         const now = Date.now();
-        if (now - lastFull >= fullEvery || lastFull === 0) {
-          lastFull = now;
-          await pass(symbolsOf(), true);
-          // a long list (the Russell 3000) takes minutes: leave at least as long again before the next full pass
-          fullEvery = Math.max(FULL_EVERY_MS, (Date.now() - now) * 1.5);
-        } else {
-          // the best candidates and anything already in play
-          const hot = [
-            ...new Set([
-              ...Object.values(live.current).sort((a, b) => b.score - a.score).slice(0, 40).map((s) => s.symbol),
-              ...Object.values(curlMap.current).slice(0, 20).map((c) => c.symbol),
-            ]),
-          ];
-          await pass(hot, false);
+        try {
+          if (now - lastFullRef.current >= fullEvery) {
+            // a pass the data source did not answer is tried again after the usual short wait
+            if ((await pass(symbolsOf(), true)) && !cancelled) {
+              lastFullRef.current = now;
+              // a long list (the Russell 3000) takes minutes: leave at least as long again before the next full pass
+              fullEvery = Math.max(FULL_EVERY_MS, (Date.now() - now) * 1.5);
+            }
+          } else {
+            // the best candidates and anything already in play
+            const hot = [
+              ...new Set([
+                ...Object.values(live.current).sort((x, y) => y.score - x.score).slice(0, 40).map((x) => x.symbol),
+                ...Object.values(curlMap.current).slice(0, 20).map((c) => c.symbol),
+              ]),
+            ];
+            await pass(hot, false);
+          }
+        } catch (e) {
+          // one bad round must not end the scan
+          console.warn('[air gap scan]', e);
         }
         await sleep(REFRESH_MS);
       }
@@ -353,5 +435,5 @@ export function useAirGapScanner({ watchlist, onAlert }: Options) {
     [setups, settings.minRoomAtr, marketBias]
   );
 
-  return { settings, update, setups, ranked, marketBias, progress, updatedAt, board, clearBoard, russell, setRussell, listInfo, breadth, curls };
+  return { settings, update, setups, ranked, marketBias, progress, stalled, updatedAt, board, clearBoard, russell, setRussell, listInfo, breadth, curls };
 }

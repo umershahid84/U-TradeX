@@ -864,7 +864,13 @@ function App() {
     },
   });
 
-  const [gapDashOpen, setGapDashOpen] = useState(false);
+  // stays open when the page reloads under it
+  const [gapDashOpen, setGapDashOpenState] = useState(() => sessionStorage.getItem('airGapDashOpen') === '1');
+  const setGapDashOpen = (open: boolean) => {
+    setGapDashOpenState(open);
+    if (open) sessionStorage.setItem('airGapDashOpen', '1');
+    else sessionStorage.removeItem('airGapDashOpen');
+  };
 
   // workspace layout (computers): which arrangement, locked or not, and a counter that resets it to the default
   const [wsPreset, setWsPresetState] = useState<WsPreset>(() => {
@@ -931,6 +937,7 @@ function App() {
           ranked={gap.ranked}
           setupCount={Object.keys(gap.setups).length}
           progress={gap.progress}
+          stalled={gap.stalled}
           dataAsOf={Object.values(gap.setups).reduce((m, s) => Math.max(m, s.asOf), 0)}
           updatedAt={gap.updatedAt}
           board={gap.board}
@@ -1203,6 +1210,7 @@ function App() {
           ranked={gap.ranked}
           setups={gap.setups}
           progress={gap.progress}
+          stalled={gap.stalled}
           updatedAt={gap.updatedAt}
           dataAsOf={Object.values(gap.setups).reduce((m, s) => Math.max(m, s.asOf), 0)}
           breadth={gap.breadth}

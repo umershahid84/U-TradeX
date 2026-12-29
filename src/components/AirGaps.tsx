@@ -14,6 +14,8 @@ interface Props {
   update: (patch: Partial<GapSettings>) => void;
   ranked: AirGapSetup[];
   setupCount: number;
+  /** On, but the data source stopped answering */
+  stalled: boolean;
   progress: { done: number; total: number; failed: number; minsLeft: number };
   /** Time of the newest candle among the setups */
   dataAsOf: number;
@@ -72,7 +74,7 @@ const Row: React.FC<{ s: AirGapSetup; rank?: number; active: boolean; onSelect: 
  * Air Gap scanner: symbols whose price sits in front of a stretch of empty space before the next EMA cloud, ranked by room
  * to the target and the day's range left. Alerts (with sound) for new entries and target hits are kept in a board for the day.
  */
-export const AirGaps: React.FC<Props> = ({ settings, update, ranked, setupCount, progress, dataAsOf, updatedAt, board, curls, clearBoard, listInfo, russell, setRussell, activeSymbol, onSelect, onOpenDashboard }) => {
+export const AirGaps: React.FC<Props> = ({ settings, update, ranked, setupCount, progress, stalled, dataAsOf, updatedAt, board, curls, clearBoard, listInfo, russell, setRussell, activeSymbol, onSelect, onOpenDashboard }) => {
   const [view, setView] = useState<View>('top10');
   // the card on screen: a snapshot, so it does not change while the scan goes on
   const [card, setCard] = useState<AirGapCardData | null>(null);
@@ -148,7 +150,9 @@ export const AirGaps: React.FC<Props> = ({ settings, update, ranked, setupCount,
 
       {settings.running && (
         <div className="ag-progress">
-          {scanning ? (
+          {stalled ? (
+            <span>The data source is not answering. The scan is still on and tries again every 30 seconds.</span>
+          ) : scanning ? (
             <>
               <div className="ag-prog-bar"><i style={{ width: `${(progress.done / progress.total) * 100}%` }} /></div>
               <span>Scanning {progress.done} / {progress.total}{progress.failed ? ` · ${progress.failed} skipped` : ''}{progress.minsLeft ? ` · about ${progress.minsLeft} min left` : ''}</span>

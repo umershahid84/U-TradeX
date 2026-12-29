@@ -204,7 +204,11 @@ export const startSync = (user: string) => {
   };
 };
 
-const clearLocal = () => allKeys().forEach((k) => localStorage.removeItem(k));
+const clearLocal = () => {
+  allKeys().forEach((k) => localStorage.removeItem(k));
+  // a scan left running belongs to whoever was signed in
+  ['airGapRunning', 'airGapKept', 'airGapDashOpen'].forEach((k) => sessionStorage.removeItem(k));
+};
 
 /** What this browser held before anyone signed in */
 const guestData = (): Record<string, string> => {
