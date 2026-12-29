@@ -290,6 +290,8 @@ function App() {
     const bar = navRef.current, btn = bar?.querySelector<HTMLElement>('button.active');
     if (bar && btn) bar.scrollTo({ left: btn.offsetLeft - (bar.clientWidth - btn.offsetWidth) / 2, behavior: 'smooth' });
   }, [mobileView]);
+  // phones: the lines under the price (sessions, closing read, futures, data source)
+  const [headerMore, setHeaderMore] = useState(() => getStorageValue('headerMore', 'false') === 'true');
   const [stripOpen, setStripOpen] = useState(() => getStorageValue('positionsStripOpen', 'false') === 'true');
   const [showRightSidebar, setShowRightSidebar] = useState(() => {
     return getStorageValue('showRightSidebar', 'true') !== 'false';
@@ -1014,7 +1016,7 @@ function App() {
   // The pieces of the screen. On a computer they are panels of a draggable workspace; on a phone they keep the stacked layout.
   const chartAreaNode = (
           <div className="chart-area">
-            <div className="chart-header">
+            <div className={`chart-header ${isMobile && !headerMore && connectionStatus !== 'disconnected' ? 'brief' : ''}`}>
               <div className="symbol-info">
                 <div className="symbol-id">
                   <TickerLogo symbol={symbol} size={34} />
@@ -1039,6 +1041,11 @@ function App() {
                   <span className="range-note" title="The range you picked is too short for this candle size, so it was lengthened">
                     {rangeNote}
                   </span>
+                )}
+                {isMobile && (
+                  <button type="button" className="header-more" aria-expanded={headerMore} onClick={() => { setHeaderMore(!headerMore); setStorageValue('headerMore', String(!headerMore)); }}>
+                    {headerMore ? 'Less ▴' : 'Details ▾'}
+                  </button>
                 )}
               </div>
               <SessionMoves quote={quoteDetails} />

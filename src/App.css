@@ -254,7 +254,14 @@
   }
 
   .center-column { flex: none; }
-  .chart-area { flex: none; height: 78vh; height: 78dvh; min-height: 480px; }
+  /* as tall as its content: the chart has its own height (TradingChart.css), whatever is shown above it */
+  .chart-area { flex: none; height: auto; min-height: 0; }
+  /* the lines about sessions, futures and the data source open on a tap, so the chart starts higher on the screen */
+  .chart-header.brief > .session-moves, .chart-header.brief > .lateday, .chart-header.brief > .futures-context, .chart-header.brief > .bid-ask-display { display: none; }
+  /* on the name's row */
+  .symbol-info > .symbol-id { flex: 1 1 60%; min-width: 0; }
+  .symbol-info > :not(.symbol-id):not(.header-more) { order: 2; }
+  .header-more { order: 1; margin-left: auto; min-height: 32px; padding: 0 10px; background: var(--raised); border: 1px solid var(--line2); border-radius: 6px; color: var(--text2); font-size: calc(12.5px * var(--fs)); font-weight: 600; }
 
   .right-sidebar {
     flex: none;

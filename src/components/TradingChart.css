@@ -220,6 +220,10 @@
 
 @media (max-width: 900px) {
   .trading-chart-container { min-height: 0; flex-direction: column; }
+  /* the candles, price scale and time scale always get this much; what is above pushes them down instead of cutting them off */
+  .trading-chart-container:not(.expanded) { height: auto; }
+  .trading-chart-container:not(.expanded) > .chart-main { flex: none; }
+  .trading-chart-container:not(.expanded) .chart { flex: none; height: max(260px, 58vh); height: max(260px, 58dvh); }
   .trading-chart-container > .drawing-rail { flex: 0 0 auto; flex-direction: row; padding: 4px 8px; border-right: none; border-bottom: 1px solid var(--line); justify-content: flex-start; }
   .trading-chart-container > .drawing-rail .rail-sep { width: 1px; height: 20px; margin: 0 4px; }
   .chart-main { flex: 1 1 0; min-height: 0; }
@@ -392,7 +396,7 @@ body.chart-expanded { overflow: hidden; }
   border-radius: 4px; cursor: pointer;
 }
 .chart-expand-btn:hover { background: var(--accent-bg); color: #fff; border-color: var(--accent); }
-@media (max-width: 900px) { .chart-expand-btn { right: 60px; width: 34px; height: 34px; } }
+@media (max-width: 900px) { .chart-expand-btn { right: 8px; width: 34px; height: 34px; z-index: 11; /* above the button row, which spans the width */ } }
 
 /* A / L price scale buttons, bottom-right under the price scale like TradingView */
 .scale-buttons { position: absolute; right: 6px; z-index: 7; display: flex; gap: 4px; }
@@ -455,3 +459,14 @@ body.chart-expanded { overflow: hidden; }
 @media (max-width: 900px) { .drawing-mode-indicator { top: auto; bottom: 48px; right: auto; left: 8px; } .drawing-rail { overflow-x: auto; } .rail-btn { flex: none; } }
 /* while drawing, the indicator list lets clicks through to the chart */
 .trading-chart-container.drawing .chart-legend > * { pointer-events: none; }
+/* full screen on phones: the room goes to the chart; with many indicator panels the rest is reached by scrolling them */
+@media (max-width: 900px) {
+  .trading-chart-container.expanded .chart-legend { display: none; }
+  .trading-chart-container.expanded > .chart-main { overflow-y: auto; }
+  .trading-chart-container.expanded .chart { flex: 1 0 45%; }
+}
+/* a phone held sideways is only a hand high: chart and buttons, nothing else */
+@media (max-width: 1000px) and (max-height: 480px) {
+  .trading-chart-container.expanded > .drawing-rail, .trading-chart-container.expanded .chart-legend, .trading-chart-container.expanded .session-legend, .trading-chart-container.expanded .indicator-panels { display: none; }
+  .trading-chart-container.expanded .chart { min-height: 0; flex: 1 1 0; }
+}

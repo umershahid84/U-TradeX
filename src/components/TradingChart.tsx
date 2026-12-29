@@ -273,6 +273,12 @@ export const TradingChart: React.FC<TradingChartProps> = ({
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
     };
   }, [expanded]);
+
+  // phones: a swipe up or down over the chart scrolls the page (the chart fills most of the screen); in full screen it moves the chart
+  useEffect(() => {
+    if (!chartApi || !window.matchMedia('(max-width: 900px)').matches) return;
+    chartApi.applyOptions({ handleScroll: { vertTouchDrag: expanded } });
+  }, [chartApi, expanded]);
   // Chart type (candles, hollow, bars, Heikin Ashi, line, area) and light/dark background
   const [chartStyle, setChartStyle] = useState<ChartStyleSettings>(loadChartStyle);
   const [showStylePopover, setShowStylePopover] = useState(false);
