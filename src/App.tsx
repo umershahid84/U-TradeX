@@ -105,6 +105,9 @@ const SessionMoves = ({ quote }: { quote: QuoteDetails | null }) => {
           <span className={`sm-change ${(r.change ?? 0) >= 0 ? 'up' : 'down'}`}>{fmtMove(r.change, r.pct)}</span>
         </div>
       ))}
+      {quote.marketState !== 'REGULAR' && !!quote.timestamp && (
+        <div className="session-move"><span className="sm-label">Last trade {new Date(quote.timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}</span></div>
+      )}
     </div>
   );
 };

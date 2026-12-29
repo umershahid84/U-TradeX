@@ -12,7 +12,7 @@ import http from 'node:http'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
-import { bridgeStatus, keepRunning, manage, startBackground, stopBridge, writeControl } from './bridgeControl'
+import { autoStartOn, setAutoStart, bridgeStatus, keepRunning, manage, startBackground, stopBridge, writeControl } from './bridgeControl'
 import { createLocalApi, readBody, sendJson } from './apiRouter'
 import { MoomooQuoteClient, type MoomooConfig } from './moomoo'
 import { createPoliticiansRoute } from './politicians'
@@ -245,6 +245,17 @@ const main = async () => {
     return void console.log(s.state === 'ours' ? `Pairing code:  ${s.code}` : 'The data bridge is not running.')
   }
   const background = args.includes('--background')
+  if (!background) {
+    // a new download takes over from an older bridge that still runs, also one without a window
+    const s = await bridgeStatus(dir, port)
+    const mine = typeof __BRIDGE_VERSION__ === 'string' ? __BRIDGE_VERSION__ : 'dev'
+    if (s.state === 'ours' && s.control.version !== mine) {
+      console.log('An older data bridge is running: stopping it.')
+      await stopBridge(dir, port)
+      // the one that starts with Windows is updated too
+      if (autoStartOn()) setAutoStart(true)
+    }
+  }
   const running = await startBridge({ origins, background, onStop: () => { running.close(); console.log('Stopped.'); process.exit(0) } })
   if (background) keepRunning(dir, pass, running.close)
 }

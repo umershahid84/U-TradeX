@@ -14,6 +14,22 @@ export const useBridge = (): BridgeState => {
   return s;
 };
 
+interface Latest { version: string; file: string }
+/** The bridge the site offers now, and whether the running one is older. Looked up again every half hour and after a bridge restart. */
+const useBridgeUpdate = (): { latest: Latest | null; running: string; old: boolean } => {
+  const [running, setRunning] = useState(bridgeVersion);
+  useEffect(() => onBridge(() => setRunning(bridgeVersion())), []);
+  const [latest, setLatest] = useState<Latest | null>(null);
+  useEffect(() => {
+    if (!bridgeMode) return;
+    const load = () => fetch('/bridge/version.json', { cache: 'no-cache' }).then((r) => r.json()).then(setLatest).catch(() => undefined);
+    void load();
+    const t = setInterval(load, 1_800_000);
+    return () => clearInterval(t);
+  }, [running]);
+  return { latest, running, old: !!latest?.version && !!running && running !== latest.version };
+};
+
 /** Keeps an eye on the bridge. The page starts afresh after pairing; when a paired bridge comes back, the open page carries on. */
 export const useBridgeWatch = () => {
   const state = useBridge();
@@ -79,12 +95,11 @@ export const BridgeDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => 
   const [code, setCode] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
-  const [latest, setLatest] = useState<{ version: string; file: string } | null>(null);
+  const { latest, running, old: outdated } = useBridgeUpdate();
   const [alpha, setAlpha] = useState('');
   const [hasAlpha, setHasAlpha] = useState(false);
 
   useEffect(() => {
-    fetch('/bridge/version.json').then((r) => r.json()).then(setLatest).catch(() => undefined);
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     document.addEventListener('keydown', k);
     return () => document.removeEventListener('keydown', k);
@@ -103,7 +118,7 @@ export const BridgeDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => 
     try { await f(); setMsg(done); } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   };
   const command = latest ? `curl -fsSL -o ~/${latest.file} ${window.location.origin}/bridge/${latest.file} && node ~/${latest.file}` : '';
-  const old = state === 'ready' && !bridgeAddress() && latest && bridgeVersion() && bridgeVersion() !== latest.version;
+  const old = state === 'ready' && outdated;
 
   return (
     <div className="sch-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -115,6 +130,8 @@ export const BridgeDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => 
         {state === 'ready' && bridgeAddress() && !phoneOffer() ? (
           <>
             <div className="sch-status ok">Connected to the data bridge on your computer, {bridgeAddress().replace(/\..*/, '')}.</div>
+            {old && <div className="sch-status warn">The bridge on your computer is an older version ({running}; the newest is {latest!.version}). On the computer, open this site, then <b>Data &gt; Data bridge</b>, download it again and open the new file.</div>}
+            {!old && <p className="sch-help">Bridge version {running || 'unknown'}{latest && !old && running ? ' (the newest)' : ''}</p>}
             <p className="sch-help">Your computer must stay on and awake, with the bridge running and Tailscale connected on both devices. Schwab logins and data sources are changed on the computer.</p>
             <div className="sch-row"><button type="button" className="sch-ghost" disabled={busy} onClick={() => void run(unpairBridge)}>Disconnect this device</button></div>
           </>
@@ -123,7 +140,9 @@ export const BridgeDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => 
         ) : state === 'ready' ? (
           <>
             <div className="sch-status ok">Connected to the data bridge on this computer.</div>
-            {old && <p className="sch-help">A newer version is available: close the bridge window, download it again below and start it.</p>}
+            {old
+              ? <div className="sch-status warn">This bridge is an older version ({running}; the newest is {latest!.version}). Download it again below and open the new file: it takes over from the old one. Delete older downloads first, because each file starts its own version.</div>
+              : <p className="sch-help">Bridge version {running || 'unknown'}{latest && !old && running ? ' (the newest)' : ''}</p>}
             <p className="sch-help">Next, open <b>Data</b> in the top bar to log in to Schwab. Moomoo is found by itself while OpenD is running.</p>
             <h4>Congress trades (optional)</h4>
             <p className="sch-help">These need a free key from alphavantage.co. It is kept by the bridge on this computer.</p>
@@ -176,6 +195,7 @@ export const BridgeDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => 
 /** Top bar, hosted site only: shown until the bridge is connected */
 export const ConnectButton: React.FC = () => {
   const state = useBridgeWatch();
+  const { old } = useBridgeUpdate();
   const [open, setOpen] = useState(() => !!phoneOffer() || state === 'none' && !bridgePaired() && !PHONE && sessionStorage.getItem('bridgeAsked') !== '1');
   useEffect(() => { if (open) sessionStorage.setItem('bridgeAsked', '1'); }, [open]);
   return (
@@ -184,6 +204,9 @@ export const ConnectButton: React.FC = () => {
         <button type="button" className="ws-menu-btn br-connect" onClick={() => setOpen(true)} title={bridgePaired() ? 'The data bridge does not answer' : 'Connect your Schwab or Moomoo prices'}>
           {bridgePaired() ? 'Bridge is off' : 'Connect data'}
         </button>
+      )}
+      {state === 'ready' && old && (
+        <button type="button" className="ws-menu-btn br-connect br-old" onClick={() => setOpen(true)} title="The data bridge on your computer is an older version">Update bridge</button>
       )}
       {open && <BridgeDialog onClose={() => { dropOffer(); setOpen(false); }} />}
     </>

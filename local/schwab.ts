@@ -639,13 +639,23 @@ const tradeOf = (price: unknown, at: unknown): Trade | null => {
   return p !== null && p > 0 ? { price: p, at: t && t > 0 ? (t < 1e12 ? t * 1000 : t) : null } : null;
 };
 
+const FAR = 0.01;
+const far = (a: number, b: number) => Math.abs(a / b - 1) > FAR;
+/** Within 1% of the middle of the current bid and ask, or between them when they are further apart */
+const nearQuote = (price: number, quote: any): boolean => {
+  const bid = n(quote?.bidPrice), ask = n(quote?.askPrice);
+  if (!bid || !ask || bid <= 0 || ask < bid) return false;
+  return !far(price, (bid + ask) / 2) || (price >= bid && price <= ask);
+};
+
 /**
  * One Schwab quote, shaped like the /api/quote response. The reply holds up to three "last prices" (the quote's own, the regular
  * session's and the extended session's) and an old one is not cleared: after the close, "extended" can still hold a trade from the
- * morning. So outside regular hours the newest trade wins, by its time, and it is filed under the session it was made in.
- * `candle` is the latest one-minute close, for when no reported trade is recent.
+ * morning. So outside regular hours the newest trade wins, by its time, and it is filed under the session it was made in. The time
+ * alone is not proof either: the extended trade only counts when it is near the current bid and ask.
+ * `candle` is the latest one-minute close, for when no reported trade is recent; with `trustCandle` it is the price.
  */
-export const stockBody = (symbol: string, q: any, prepost: boolean, now = Date.now(), candle: Trade | null = null) => {
+export const stockBody = (symbol: string, q: any, prepost: boolean, now = Date.now(), candle: Trade | null = null, trustCandle = false) => {
   const quote = q?.quote ?? {};
   const session = sessionAt(now);
   const open = session === 'regular';
@@ -658,9 +668,11 @@ export const stockBody = (symbol: string, q: any, prepost: boolean, now = Date.n
   const change = regChange ?? (prev ? regular - prev : null);
   let newest = last;
   if (!open) {
-    for (const t of [reg, tradeOf(q?.extended?.lastPrice, q?.extended?.tradeTime), candle]) {
+    const ext = tradeOf(q?.extended?.lastPrice, q?.extended?.tradeTime);
+    for (const t of [reg, ext && nearQuote(ext.price, quote) ? ext : null, candle]) {
       if (t && t.at !== null && t.at <= now + 60_000 && t.at > (newest.at ?? 0)) newest = t;
     }
+    if (trustCandle && candle) newest = candle;
   }
   const body: any = {
     symbol,
@@ -694,6 +706,8 @@ export function withSchwabOnly(client: SchwabClient): RouteFn {
   const names = new Map<string, string>();
   // asked at most every 15 s for a symbol, so a quiet stock does not use up Schwab's request limit
   const minutes = new Map<string, { asked: number; trade: Trade | null }>();
+  /** Since when a symbol's reported price has been far from its candles */
+  const apart = new Map<string, number>();
   const latestMinute = async (sym: string): Promise<Trade | null> => {
     const had = minutes.get(sym);
     if (had && Date.now() - had.asked < 15_000) return had.trade;
@@ -716,10 +730,16 @@ export function withSchwabOnly(client: SchwabClient): RouteFn {
         const j = await client.get('/quotes', { symbols: sym, fields: 'quote,reference,extended,regular' });
         const prepost = query.prepost === 'true';
         let b = stockBody(query.symbol!.trim(), j?.[sym], prepost);
-        // no trade in the last two minutes outside regular hours: the one-minute candles may know a newer one
-        if (b && prepost && !/^[$/]/.test(sym) && !['regular', 'closed'].includes(sessionAt(Date.now())) && Date.now() - b.timestamp > 120_000) {
+        // outside regular hours the one-minute candles check the price: they may know a newer trade, and a price that stays far from
+        // them is an old one. A real jump shows in the candles within a minute or so; until then the bid and ask vouch for it.
+        const session = sessionAt(Date.now());
+        if (b && prepost && !/^[$/]/.test(sym) && session !== 'regular' && session !== 'closed') {
           const c = await latestMinute(sym);
-          if (c) b = stockBody(query.symbol!.trim(), j?.[sym], prepost, Date.now(), c);
+          const fresh = !!c && Date.now() - c.at! < 300_000;
+          if (!fresh || !far(b.price, c.price)) apart.delete(sym);
+          else if (!apart.has(sym)) apart.set(sym, Date.now());
+          const wrong = fresh && far(b.price, c.price) && (!nearQuote(b.price, j[sym].quote) || Date.now() - apart.get(sym)! > 90_000);
+          if (c && (wrong || Date.now() - b.timestamp > 120_000)) b = stockBody(query.symbol!.trim(), j?.[sym], prepost, Date.now(), c, wrong);
         }
         return b ? { status: 200, body: b, cacheSeconds: 1 } : no(`Schwab returned no price for ${query.symbol}`);
       }

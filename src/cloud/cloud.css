@@ -33,6 +33,7 @@
 .acc-notice { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); z-index: 3000; display: flex; align-items: center; gap: 14px; width: max-content; max-width: min(560px, calc(100vw - 24px)); box-sizing: border-box; padding: 12px 16px; background: var(--panel); border: 1px solid var(--warn); border-radius: 10px; box-shadow: var(--shadow); color: var(--text); font-size: calc(13.5px * var(--fs)); line-height: 1.45; }
 .acc-notice button { padding: 6px 14px; background: var(--accent-bg); border: none; border-radius: 6px; color: #fff; font-weight: 600; cursor: pointer; }
 
+.br-connect.br-old { background: #8a5a00; border-color: #8a5a00; }
 .br-connect { background: var(--accent-bg); border-color: var(--accent-bg); color: #fff; }
 .br-get { display: inline-block; text-decoration: none; }
 .br-cmd { margin: 6px 0; padding: 10px; background: var(--bg2); border: 1px solid var(--line); border-radius: 6px; color: var(--text); font-size: calc(12px * var(--fs)); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }

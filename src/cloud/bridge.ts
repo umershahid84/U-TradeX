@@ -106,7 +106,7 @@ export const checkBridge = async (): Promise<BridgeState> => {
   try {
     const r = await fetch(`${base()}/health`, { headers: token ? auth() : {}, priority: 'high', signal: AbortSignal.timeout(address ? 15_000 : 8000) });
     const j = await r.json();
-    version = j.version ?? '';
+    if (version !== (version = j.version ?? '')) listeners.forEach((f) => f());
     misses = 0;
     set(j.app !== 'u-tradex-bridge' ? 'none' : j.paired ? 'ready' : 'unpaired');
   } catch {

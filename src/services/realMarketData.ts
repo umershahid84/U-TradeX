@@ -32,6 +32,8 @@ export interface QuoteDetails {
   /** Company or index name when the feed gave one */
   name?: string;
   price: number;
+  /** When the price was made (ms) */
+  timestamp?: number;
   marketState: string;
   regularPrice: number | null;
   regularChange: number | null;

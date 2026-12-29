@@ -62,7 +62,7 @@ Notes:
 - **Multiple Timeframes**: 1m, 2m, 5m, 10m, 15m, 30m, 1h, 4h, D, W, M, 1Q, 1Y
 - **Time Range Selection**: 1D, 5D, 1M, 3M, 6M, YTD, 1Y, 5Y, MAX
 - **After-Hours Trading**: Toggle extended hours data (pre-market & post-market)
-- **The newest trade wins outside regular hours (Schwab):** Schwab's reply holds several last prices and can keep an old one (a pre-market trade in the evening). The app compares their times, shows the newest, and labels it with the session it was made in. When none is recent, it uses the latest one-minute candle. This runs in the data bridge, so it needs the current bridge download.
+- **The newest trade wins outside regular hours (Schwab):** Schwab's reply holds several last prices and can keep an old one (a pre-market trade in the evening). The app compares their times, shows the newest, and labels it with the session it was made in. The extended-hours one must also be near the current bid and ask, and for the open chart the one-minute candles check the price: one that stays more than 1% away from them is replaced. This runs in the data bridge, so it needs the current bridge download: **Update bridge** shows in the top bar, on the phone too, while an older one is running. A new download takes over from a bridge that is still running.
 - **BID/ASK Display**: Real-time bid and ask prices with spread calculation
 - **Professional UI**: Dark theme with modern, clean design
 
